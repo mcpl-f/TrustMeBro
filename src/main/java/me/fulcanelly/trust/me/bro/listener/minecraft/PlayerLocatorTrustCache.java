@@ -74,7 +74,7 @@ final class PlayerLocatorTrustCache {
     }
 
     boolean isOnline(UUID playerId) {
-        return snapshot.onlinePlayers().contains(playerId);
+        return snapshot.getOnlinePlayers().contains(playerId);
     }
 
     boolean isTrusted(UUID receiverId, UUID targetId) {
