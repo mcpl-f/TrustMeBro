@@ -13,6 +13,8 @@ import me.fulcanelly.trust.me.bro.bootstrap.register.TelegramListenerRegistrar;
 import me.fulcanelly.trust.me.bro.database.LocalDatabase;
 import me.fulcanelly.trust.me.bro.database.MigrationRunner;
 import me.fulcanelly.trust.me.bro.database.repository.coreprotect.CoreProtectReadRepository;
+import me.fulcanelly.trust.me.bro.database.repository.local.trust.TrustRepository;
+import me.fulcanelly.trust.me.bro.listener.minecraft.PlayerLocatorIntegration;
 
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -38,7 +40,8 @@ public final class TrustSysBootstrap {
         BridgeServices bridge = BridgeServices.buildFromPlugin(plugin);
         LocalDatabase database = database();
         LocalRepositories repositories = LocalRepositories.buildFromConnection(database.getConnection());
-        AppContext app = AppContext.create(plugin, bridge, repositories, coreProtect);
+        PlayerLocatorIntegration playerLocator = playerLocator(repositories);
+        AppContext app = AppContext.create(plugin, bridge, repositories, coreProtect, playerLocator);
 
         new MinecraftListenerRegistrar(app).register();
         List<Object> telegramListeners = new TelegramListenerRegistrar(app).register();
@@ -49,7 +52,31 @@ public final class TrustSysBootstrap {
                 database,
                 bridge.getEventBus(),
                 telegramListeners,
-                notificationTaskId));
+                notificationTaskId,
+                playerLocator));
+    }
+
+    private PlayerLocatorIntegration playerLocator(LocalRepositories repositories) {
+        if (!plugin.getConfig().getBoolean("minecraft.player-locator.enabled", true)) {
+            return null;
+        }
+        if (!plugin.getServer().getPluginManager().isPluginEnabled("packetevents")) {
+            plugin.getLogger().warning("Player locator filtering is enabled, but PacketEvents is not installed.");
+            return null;
+        }
+
+        // Keep PacketEvents classes behind this optional runtime boundary so the plugin can start without PacketEvents.
+        try {
+            return (PlayerLocatorIntegration) Class.forName(
+                    "me.fulcanelly.trust.me.bro.listener.minecraft.PlayerLocatorListener")
+                    .getConstructor(
+                            JavaPlugin.class,
+                            TrustRepository.class)
+                    .newInstance(plugin, repositories.getTrust());
+        } catch (ReflectiveOperationException | LinkageError e) {
+            plugin.getLogger().warning("Player locator integration unavailable: " + e.getMessage());
+            return null;
+        }
     }
 
     private LocalDatabase database() throws SQLException {

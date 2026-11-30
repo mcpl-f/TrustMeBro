@@ -53,6 +53,18 @@ public final class TrustRepository {
                 .list());
     }
 
+    /** Players {@code ownerPlayer} trusts who are currently online. */
+    public List<String> findTrustedOnline(String ownerPlayer, List<String> onlinePlayers) throws SQLException {
+        if (onlinePlayers.isEmpty()) {
+            return List.of();
+        }
+        return database.withHandle(handle -> handle.createQuery(SqlResources.load("trust/find-trusted-online"))
+                .bind("ownerPlayer", ownerPlayer)
+                .bindList("onlinePlayers", onlinePlayers)
+                .mapTo(String.class)
+                .list());
+    }
+
     /** Players {@code ownerPlayer} trusts, newest decision first, a page of {@code limit} rows after {@code offset}. */
     public List<String> findTrusted(String ownerPlayer, int limit, int offset) throws SQLException {
         return database.withHandle(handle -> handle.createQuery(SqlResources.load("trust/find-trusted"))

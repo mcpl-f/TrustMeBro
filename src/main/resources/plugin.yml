@@ -9,6 +9,9 @@ depend:
   - CoreProtect
   - tg-bridge
 
+softdepend:
+  - packetevents
+
 commands:
   new_trust_region:
     description: Create a named trust region at your current position

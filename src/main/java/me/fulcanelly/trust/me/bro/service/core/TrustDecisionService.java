@@ -36,6 +36,9 @@ public final class TrustDecisionService {
             return Outcome.ALREADY_TRUSTED;
         }
         trustRepository.trust(ownerPlayer, interactorPlayer, telegramUserId);
+        if (context.getPlayerLocator() != null) {
+            context.getPlayerLocator().scheduleRefresh();
+        }
         notifyTarget(ownerPlayer, interactorPlayer, "feedback.trusted");
         return Outcome.TRUSTED;
     }
@@ -46,6 +49,9 @@ public final class TrustDecisionService {
 
         if (trustRepository.isTrusted(ownerPlayer, interactorPlayer)) {
             trustRepository.untrust(ownerPlayer, interactorPlayer);
+            if (context.getPlayerLocator() != null) {
+                context.getPlayerLocator().scheduleRefresh();
+            }
         }
         if (reportRepository.exists(interactorPlayer, ownerPlayer)) {
             notifyTarget(ownerPlayer, interactorPlayer, "feedback.reported");

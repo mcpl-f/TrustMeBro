@@ -30,7 +30,7 @@ Grief and “oops I broke your house” look the same. Admins drown if every blo
 
 ## Setup
 
-Needs **CoreProtect** and **tg-bridge** / mctg-bridge (Telegram + linked Minecraft accounts).
+Needs **CoreProtect** and **tg-bridge** / mctg-bridge (Telegram + linked Minecraft accounts). **PacketEvents** is optional; it enables player locator filtering on Minecraft 1.21.6+ when `minecraft.player-locator.enabled` is true.
 
 Drop the jar in `plugins/`, start once, tweak `config.yml` if you want.
 
