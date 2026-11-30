@@ -21,7 +21,9 @@ public final class PlayerLocatorListener extends PacketListenerAbstract implemen
 
     public PlayerLocatorListener(JavaPlugin plugin, TrustRepository trustRepository) {
         super(PacketListenerPriority.NORMAL);
-        tracker = new PlayerLocatorTracker(plugin, trustRepository);
+        tracker = new PlayerLocatorTracker(
+                plugin,
+                new PlayerLocatorTrustCache(plugin, trustRepository));
     }
 
     @Override
@@ -45,7 +47,7 @@ public final class PlayerLocatorListener extends PacketListenerAbstract implemen
 
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
-        tracker.refresh();
+        tracker.scheduleRefresh();
     }
 
     @EventHandler

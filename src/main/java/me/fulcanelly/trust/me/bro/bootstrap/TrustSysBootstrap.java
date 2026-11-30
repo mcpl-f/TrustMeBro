@@ -13,8 +13,8 @@ import me.fulcanelly.trust.me.bro.bootstrap.register.TelegramListenerRegistrar;
 import me.fulcanelly.trust.me.bro.database.LocalDatabase;
 import me.fulcanelly.trust.me.bro.database.MigrationRunner;
 import me.fulcanelly.trust.me.bro.database.repository.coreprotect.CoreProtectReadRepository;
-import me.fulcanelly.trust.me.bro.database.repository.local.trust.TrustRepository;
 import me.fulcanelly.trust.me.bro.listener.minecraft.PlayerLocatorIntegration;
+import me.fulcanelly.trust.me.bro.listener.minecraft.PlayerLocatorListener;
 
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -65,15 +65,10 @@ public final class TrustSysBootstrap {
             return null;
         }
 
-        // Keep PacketEvents classes behind this optional runtime boundary so the plugin can start without PacketEvents.
+        // PacketEvents is a soft dependency; its missing classes fail only when this integration is loaded.
         try {
-            return (PlayerLocatorIntegration) Class.forName(
-                    "me.fulcanelly.trust.me.bro.listener.minecraft.PlayerLocatorListener")
-                    .getConstructor(
-                            JavaPlugin.class,
-                            TrustRepository.class)
-                    .newInstance(plugin, repositories.getTrust());
-        } catch (ReflectiveOperationException | LinkageError e) {
+            return new PlayerLocatorListener(plugin, repositories.getTrust());
+        } catch (LinkageError e) {
             plugin.getLogger().warning("Player locator integration unavailable: " + e.getMessage());
             return null;
         }

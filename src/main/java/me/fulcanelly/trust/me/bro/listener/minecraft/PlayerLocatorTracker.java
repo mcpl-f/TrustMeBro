@@ -1,10 +1,5 @@
 package me.fulcanelly.trust.me.bro.listener.minecraft;
 
-import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -21,39 +16,49 @@ import com.github.retrooper.packetevents.util.Either;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWaypoint;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWaypoint.Operation;
 
+import lombok.RequiredArgsConstructor;
+
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import me.fulcanelly.trust.me.bro.database.repository.local.trust.TrustRepository;
-
-/** Owns the locator trust snapshot and reconciles each receiver's tracked waypoints. */
+/**
+ * Keeps each viewer's waypoint state in sync with their trust snapshot.
+ *
+ * <pre>
+ * Server WAYPOINT
+ *      |
+ *  remember it
+ *      |
+ *  trusted? -- yes --> forward
+ *      |
+ *      no
+ *      v
+ *  rewrite as UNTRACK
+ *
+ * Trust change -> refresh snapshot -> reconcile cached waypoints -> TRACK / UNTRACK
+ * </pre>
+ *
+ * The latest waypoint is retained even when hidden: if trust is granted later,
+ * the tracker can send TRACK immediately instead of waiting for another update.
+ */
+@RequiredArgsConstructor
 final class PlayerLocatorTracker {
 
     private final JavaPlugin plugin;
-    private final TrustRepository trustRepository;
+    private final PlayerLocatorTrustCache trustCache;
 
-    private volatile Set<UUID> onlinePlayers = Set.of();
-    private volatile Map<UUID, Set<UUID>> trustedPlayers = Map.of();
-
-    /** Receiver UUID -> transmitter UUID -> last waypoint sent by the server. */
-    private final Map<UUID, Map<UUID, TrackedWaypoint>> lastSeen = new ConcurrentHashMap<>();
-    /** Waypoints currently visible to each receiver. */
-    private final Map<UUID, Set<UUID>> shownToClient = new ConcurrentHashMap<>();
-
-    PlayerLocatorTracker(JavaPlugin plugin, TrustRepository trustRepository) {
-        this.plugin = plugin;
-        this.trustRepository = trustRepository;
-    }
+    /** Receiver UUID -> the waypoint state maintained for that receiver. */
+    private final Map<UUID, ReceiverWaypoints> receiverWaypoints = new ConcurrentHashMap<>();
 
     void start() {
         refresh();
+
         // On /reload, clients may still have dots sent before this listener was registered.
         for (Player receiver : Bukkit.getOnlinePlayers()) {
             UUID receiverId = receiver.getUniqueId();
-            Set<UUID> trusted = trustedPlayers.getOrDefault(receiverId, Set.of());
-            for (UUID targetId : onlinePlayers) {
-                if (!targetId.equals(receiverId) && !trusted.contains(targetId)) {
+            for (UUID targetId : trustCache.onlinePlayers()) {
+                if (!targetId.equals(receiverId) && !trustCache.isTrusted(receiverId, targetId)) {
                     PacketEvents.getAPI().getPlayerManager().sendPacket(
                             receiver,
                             new WrapperPlayServerWaypoint(Operation.UNTRACK, syntheticWaypoint(targetId)));
@@ -62,63 +67,27 @@ final class PlayerLocatorTracker {
         }
     }
 
-    /** Rebuild the trust snapshot on Bukkit's main thread. */
+    /** Rebuild trust state on the main thread, then reconcile already-seen waypoints. */
     void scheduleRefresh() {
         Bukkit.getScheduler().runTask(plugin, this::refresh);
     }
 
     void refresh() {
-        List<Player> players = new ArrayList<>(Bukkit.getOnlinePlayers());
-        Set<UUID> onlineIds = new HashSet<>();
-        players.forEach(player -> onlineIds.add(player.getUniqueId()));
-        onlinePlayers = Set.copyOf(onlineIds);
-
-        Map<UUID, Set<UUID>> nextTrusted = new HashMap<>();
-        try {
-            Map<String, UUID> onlineByName = new HashMap<>();
-            List<String> onlineNames = new ArrayList<>();
-            players.forEach(player -> {
-                onlineByName.put(player.getName(), player.getUniqueId());
-                onlineNames.add(player.getName());
-            });
-
-            for (Player receiver : players) {
-                Set<UUID> targets = new HashSet<>();
-                for (String trustedName : trustRepository.findTrustedOnline(receiver.getName(), onlineNames)) {
-                    UUID targetId = onlineByName.get(trustedName);
-                    if (targetId != null && !targetId.equals(receiver.getUniqueId())) {
-                        targets.add(targetId);
-                    }
-                }
-                if (!targets.isEmpty()) {
-                    nextTrusted.put(receiver.getUniqueId(), targets);
-                }
-            }
-        } catch (SQLException e) {
-            trustedPlayers = Map.of();
-            plugin.getLogger().warning("Player locator trust refresh failed: " + e.getMessage());
-            reconcile();
-            return;
-        }
-
-        Map<UUID, Set<UUID>> snapshot = new HashMap<>();
-        nextTrusted.forEach((receiver, targets) -> snapshot.put(receiver, Set.copyOf(targets)));
-        trustedPlayers = Map.copyOf(snapshot);
+        trustCache.refresh();
         reconcile();
     }
 
     void forget(UUID playerId) {
-        lastSeen.remove(playerId);
-        shownToClient.remove(playerId);
-        lastSeen.values().forEach(waypoints -> waypoints.remove(playerId));
-        shownToClient.values().forEach(waypoints -> waypoints.remove(playerId));
+        receiverWaypoints.remove(playerId);
+        receiverWaypoints.values().forEach(state -> {
+            state.lastSeen.remove(playerId);
+            state.shown.remove(playerId);
+        });
     }
 
     void clear() {
-        onlinePlayers = Set.of();
-        trustedPlayers = Map.of();
-        lastSeen.clear();
-        shownToClient.clear();
+        trustCache.clear();
+        receiverWaypoints.clear();
     }
 
     void onPacketSend(PacketSendEvent event) {
@@ -135,54 +104,49 @@ final class PlayerLocatorTracker {
 
         UUID targetId = identifier.getLeft();
         UUID receiverId = receiver.getUniqueId();
-        if (targetId.equals(receiverId) || !onlinePlayers.contains(targetId)) {
+        if (targetId.equals(receiverId) || !trustCache.isOnline(targetId)) {
             return;
         }
 
-        Map<UUID, TrackedWaypoint> seen = seenFor(receiverId);
-        Set<UUID> shown = shownFor(receiverId);
-
+        ReceiverWaypoints state = stateFor(receiverId);
         if (wrapper.getOperation() == Operation.UNTRACK) {
-            seen.remove(targetId);
-            shown.remove(targetId);
+            state.lastSeen.remove(targetId);
+            state.shown.remove(targetId);
             return;
         }
 
-        seen.put(targetId, wrapper.getWaypoint());
-        if (!trustedPlayers.getOrDefault(receiverId, Set.of()).contains(targetId)) {
-            shown.remove(targetId);
+        // Keep the original data so a later trust grant can restore the waypoint.
+        state.lastSeen.put(targetId, wrapper.getWaypoint());
+        if (!trustCache.isTrusted(receiverId, targetId)) {
+            state.shown.remove(targetId);
             wrapper.setOperation(Operation.UNTRACK);
             event.markForReEncode(true);
             return;
         }
 
-        shown.add(targetId);
+        state.shown.add(targetId);
     }
 
     private void reconcile() {
-        for (Map.Entry<UUID, Map<UUID, TrackedWaypoint>> receiverEntry : lastSeen.entrySet()) {
-            UUID receiverId = receiverEntry.getKey();
+        for (Map.Entry<UUID, ReceiverWaypoints> entry : receiverWaypoints.entrySet()) {
+            UUID receiverId = entry.getKey();
             Player receiver = Bukkit.getPlayer(receiverId);
             if (receiver == null) {
-                lastSeen.remove(receiverId);
-                shownToClient.remove(receiverId);
+                receiverWaypoints.remove(receiverId);
                 continue;
             }
 
-            Map<UUID, TrackedWaypoint> seen = receiverEntry.getValue();
-            Set<UUID> shown = shownFor(receiverId);
-            Set<UUID> trusted = trustedPlayers.getOrDefault(receiverId, Set.of());
-
-            for (Map.Entry<UUID, TrackedWaypoint> waypoint : seen.entrySet()) {
+            ReceiverWaypoints state = entry.getValue();
+            for (Map.Entry<UUID, TrackedWaypoint> waypoint : state.lastSeen.entrySet()) {
                 UUID targetId = waypoint.getKey();
-                if (!onlinePlayers.contains(targetId)) {
-                    seen.remove(targetId);
-                    shown.remove(targetId);
+                if (!trustCache.isOnline(targetId)) {
+                    state.lastSeen.remove(targetId);
+                    state.shown.remove(targetId);
                     continue;
                 }
 
-                boolean shouldShow = trusted.contains(targetId);
-                boolean isShown = shown.contains(targetId);
+                boolean shouldShow = trustCache.isTrusted(receiverId, targetId);
+                boolean isShown = state.shown.contains(targetId);
                 if (shouldShow == isShown) {
                     continue;
                 }
@@ -193,14 +157,15 @@ final class PlayerLocatorTracker {
                         new WrapperPlayServerWaypoint(operation, waypoint.getValue()));
 
                 if (shouldShow) {
-                    shown.add(targetId);
+                    state.shown.add(targetId);
                 } else {
-                    shown.remove(targetId);
+                    state.shown.remove(targetId);
                 }
             }
         }
     }
 
+    /** UNTRACK needs only the target identifier; after reload there is no cached waypoint to reuse. */
     private TrackedWaypoint syntheticWaypoint(UUID targetId) {
         return new TrackedWaypoint(
                 Either.createLeft(targetId),
@@ -208,11 +173,16 @@ final class PlayerLocatorTracker {
                 EmptyWaypointInfo.EMPTY);
     }
 
-    private Map<UUID, TrackedWaypoint> seenFor(UUID receiverId) {
-        return lastSeen.computeIfAbsent(receiverId, ignored -> new ConcurrentHashMap<>());
+    private ReceiverWaypoints stateFor(UUID receiverId) {
+        return receiverWaypoints.computeIfAbsent(receiverId, ignored -> new ReceiverWaypoints());
     }
 
-    private Set<UUID> shownFor(UUID receiverId) {
-        return shownToClient.computeIfAbsent(receiverId, ignored -> ConcurrentHashMap.newKeySet());
+    /**
+     * The server's latest waypoint data and our mirror of what this receiver currently sees.
+     * Both are updated from packet and main threads, so their collections are concurrent.
+     */
+    private static final class ReceiverWaypoints {
+        private final Map<UUID, TrackedWaypoint> lastSeen = new ConcurrentHashMap<>();
+        private final Set<UUID> shown = ConcurrentHashMap.newKeySet();
     }
 }
