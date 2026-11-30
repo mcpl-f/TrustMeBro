@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -69,7 +70,7 @@ final class PlayerLocatorTrustCache {
     }
 
     Set<UUID> onlinePlayers() {
-        return snapshot.onlinePlayers();
+        return snapshot.getOnlinePlayers();
     }
 
     boolean isOnline(UUID playerId) {
@@ -77,14 +78,17 @@ final class PlayerLocatorTrustCache {
     }
 
     boolean isTrusted(UUID receiverId, UUID targetId) {
-        return snapshot.trustedPlayers().getOrDefault(receiverId, Set.of()).contains(targetId);
+        return snapshot.getTrustedPlayers().getOrDefault(receiverId, Set.of()).contains(targetId);
     }
 
     void clear() {
         snapshot = Snapshot.empty();
     }
 
-    private record Snapshot(Set<UUID> onlinePlayers, Map<UUID, Set<UUID>> trustedPlayers) {
+    @Value
+    private static class Snapshot {
+        Set<UUID> onlinePlayers;
+        Map<UUID, Set<UUID>> trustedPlayers;
 
         private static Snapshot empty() {
             return new Snapshot(Set.of(), Map.of());
