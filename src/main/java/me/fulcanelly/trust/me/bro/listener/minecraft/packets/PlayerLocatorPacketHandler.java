@@ -1,4 +1,4 @@
-package me.fulcanelly.trust.me.bro.listener.minecraft;
+package me.fulcanelly.trust.me.bro.listener.minecraft.packets;
 
 import java.util.Map;
 import java.util.Set;
@@ -22,39 +22,41 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import me.fulcanelly.trust.me.bro.service.playerlocator.PlayerLocatorTrustCache;
+
 /**
- * Keeps each viewer's waypoint state in sync with their trust snapshot.
+ * Filters outgoing player waypoints and mirrors which dots each viewer sees.
  *
  * <pre>
- * Server WAYPOINT
- *      |
- *  remember it
- *      |
- *  trusted? -- yes --> forward
- *      |
- *      no
- *      v
- *  rewrite as UNTRACK
+ * Server sends WAYPOINT
+ *          |
+ *       remember
+ *          |
+ *      trusted?
+ *       /    \
+ *     yes     no
+ *      |       |
+ *   forward  send UNTRACK
  *
- * Trust change -> refresh snapshot -> reconcile cached waypoints -> TRACK / UNTRACK
+ * Trust changes -> refresh trust snapshot -> synchronize already-seen waypoints
  * </pre>
  *
- * The latest waypoint is retained even when hidden: if trust is granted later,
- * the tracker can send TRACK immediately instead of waiting for another update.
+ * A hidden waypoint stays in {@code lastSeen}, so granting trust can restore it
+ * immediately without waiting for the server to send another update.
  */
 @RequiredArgsConstructor
-final class PlayerLocatorTracker {
+public final class PlayerLocatorPacketHandler {
 
     private final JavaPlugin plugin;
     private final PlayerLocatorTrustCache trustCache;
 
-    /** Receiver UUID -> the waypoint state maintained for that receiver. */
+    /** Viewer UUID -> waypoint state currently mirrored for that viewer. */
     private final Map<UUID, ReceiverWaypoints> receiverWaypoints = new ConcurrentHashMap<>();
 
-    void start() {
+    /** Initialize the trust snapshot and clear stale dots left on clients after a reload. */
+    public void start() {
         refresh();
 
-        // On /reload, clients may still have dots sent before this listener was registered.
         for (Player receiver : Bukkit.getOnlinePlayers()) {
             UUID receiverId = receiver.getUniqueId();
             for (UUID targetId : trustCache.onlinePlayers()) {
@@ -67,17 +69,19 @@ final class PlayerLocatorTracker {
         }
     }
 
-    /** Rebuild trust state on the main thread, then reconcile already-seen waypoints. */
-    void scheduleRefresh() {
+    /** Schedule a trust refresh on the Bukkit main thread. */
+    public void scheduleRefresh() {
         Bukkit.getScheduler().runTask(plugin, this::refresh);
     }
 
-    void refresh() {
+    /** Refresh trust data, then synchronize waypoints already observed by this handler. */
+    public void refresh() {
         trustCache.refresh();
-        reconcile();
+        synchronizeWaypoints();
     }
 
-    void forget(UUID playerId) {
+    /** Remove all cached state associated with a player who has left the server. */
+    public void forget(UUID playerId) {
         receiverWaypoints.remove(playerId);
         receiverWaypoints.values().forEach(state -> {
             state.lastSeen.remove(playerId);
@@ -85,12 +89,18 @@ final class PlayerLocatorTracker {
         });
     }
 
-    void clear() {
+    /** Clear all packet and trust state during plugin shutdown. */
+    public void clear() {
         trustCache.clear();
         receiverWaypoints.clear();
     }
 
-    void onPacketSend(PacketSendEvent event) {
+    /**
+     * Remember each player waypoint before deciding whether the viewer may see it.
+     * PacketEvents invokes this from its packet-send pipeline; this method only
+     * reads the immutable trust snapshot and never performs database access.
+     */
+    public void onPacketSend(PacketSendEvent event) {
         if (event.getPacketType() != PacketType.Play.Server.WAYPOINT
                 || !(event.getPlayer() instanceof Player receiver)) {
             return;
@@ -115,7 +125,7 @@ final class PlayerLocatorTracker {
             return;
         }
 
-        // Keep the original data so a later trust grant can restore the waypoint.
+        // Retain the original packet so a later trust grant can restore the waypoint.
         state.lastSeen.put(targetId, wrapper.getWaypoint());
         if (!trustCache.isTrusted(receiverId, targetId)) {
             state.shown.remove(targetId);
@@ -127,7 +137,11 @@ final class PlayerLocatorTracker {
         state.shown.add(targetId);
     }
 
-    private void reconcile() {
+    /**
+     * Make the client's visible dots match the latest trust snapshot.
+     * Only send a packet when the desired visibility differs from our client-state mirror.
+     */
+    private void synchronizeWaypoints() {
         for (Map.Entry<UUID, ReceiverWaypoints> entry : receiverWaypoints.entrySet()) {
             UUID receiverId = entry.getKey();
             Player receiver = Bukkit.getPlayer(receiverId);
@@ -165,7 +179,7 @@ final class PlayerLocatorTracker {
         }
     }
 
-    /** UNTRACK needs only the target identifier; after reload there is no cached waypoint to reuse. */
+    /** Build the minimal waypoint payload required to clear a stale client-side dot. */
     private TrackedWaypoint syntheticWaypoint(UUID targetId) {
         return new TrackedWaypoint(
                 Either.createLeft(targetId),
@@ -173,13 +187,15 @@ final class PlayerLocatorTracker {
                 EmptyWaypointInfo.EMPTY);
     }
 
+    /** Return the mutable waypoint state for a viewer, creating it on first use. */
     private ReceiverWaypoints stateFor(UUID receiverId) {
         return receiverWaypoints.computeIfAbsent(receiverId, ignored -> new ReceiverWaypoints());
     }
 
     /**
-     * The server's latest waypoint data and our mirror of what this receiver currently sees.
-     * Both are updated from packet and main threads, so their collections are concurrent.
+     * Server's latest waypoint data and our mirror of what the viewer currently sees.
+     * Both collections are concurrent because packet callbacks and Bukkit refreshes
+     * can update this state from different threads.
      */
     private static final class ReceiverWaypoints {
         private final Map<UUID, TrackedWaypoint> lastSeen = new ConcurrentHashMap<>();

@@ -13,7 +13,7 @@ import me.fulcanelly.trust.me.bro.service.util.MinecraftPlayers;
  * Shared trust / report writes used by Telegram callbacks and Minecraft commands.
  */
 @RequiredArgsConstructor
-public final class TrustDecisionService {
+public class TrustDecisionService {
 
     public enum Outcome {
         TRUSTED,

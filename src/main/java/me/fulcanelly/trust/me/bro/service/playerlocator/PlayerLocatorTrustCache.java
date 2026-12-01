@@ -1,4 +1,4 @@
-package me.fulcanelly.trust.me.bro.listener.minecraft;
+package me.fulcanelly.trust.me.bro.service.playerlocator;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -19,20 +19,24 @@ import org.bukkit.plugin.java.JavaPlugin;
 import me.fulcanelly.trust.me.bro.database.repository.local.trust.TrustRepository;
 
 /**
- * Publishes an immutable snapshot used by the packet thread.
+ * Builds and publishes immutable online/trusted-player snapshots for packet handling.
  *
- * Database access and Bukkit player enumeration happen only during refresh;
- * packet handling reads the already-built snapshot without touching either.
+ * Bukkit player enumeration and database access happen only during refresh.
+ * Packet callbacks read the volatile snapshot and never touch Bukkit or JDBC.
  */
 @RequiredArgsConstructor
-final class PlayerLocatorTrustCache {
+public final class PlayerLocatorTrustCache {
 
     private final JavaPlugin plugin;
     private final TrustRepository trustRepository;
 
     private volatile Snapshot snapshot = Snapshot.empty();
 
-    void refresh() {
+    /**
+     * Rebuild the snapshot from currently online players and their trusted players.
+     * On a database error, fail closed: online players remain known, but nobody is trusted.
+     */
+    public void refresh() {
         List<Player> players = new ArrayList<>(Bukkit.getOnlinePlayers());
         Set<UUID> onlineIds = new HashSet<>();
         Map<String, UUID> onlineByName = new HashMap<>();
@@ -60,7 +64,6 @@ final class PlayerLocatorTrustCache {
                 }
             }
         } catch (SQLException e) {
-            // Fail closed: online players remain known, but nobody is trusted until the next refresh.
             snapshot = new Snapshot(onlineSnapshot, Map.of());
             plugin.getLogger().warning("Player locator trust refresh failed: " + e.getMessage());
             return;
@@ -69,27 +72,33 @@ final class PlayerLocatorTrustCache {
         snapshot = new Snapshot(onlineSnapshot, Map.copyOf(nextTrusted));
     }
 
-    Set<UUID> onlinePlayers() {
+    /** Return the immutable set of player UUIDs included in the latest online snapshot. */
+    public Set<UUID> onlinePlayers() {
         return snapshot.getOnlinePlayers();
     }
 
-    boolean isOnline(UUID playerId) {
+    /** Check whether a player is included in the latest online snapshot. */
+    public boolean isOnline(UUID playerId) {
         return snapshot.getOnlinePlayers().contains(playerId);
     }
 
-    boolean isTrusted(UUID receiverId, UUID targetId) {
+    /** Check whether the viewer trusts the target in the latest snapshot. */
+    public boolean isTrusted(UUID receiverId, UUID targetId) {
         return snapshot.getTrustedPlayers().getOrDefault(receiverId, Set.of()).contains(targetId);
     }
 
-    void clear() {
+    /** Replace the current snapshot with an empty one during shutdown. */
+    public void clear() {
         snapshot = Snapshot.empty();
     }
 
+    /** Immutable data shared between the Bukkit and PacketEvents threads. */
     @Value
     private static class Snapshot {
         Set<UUID> onlinePlayers;
         Map<UUID, Set<UUID>> trustedPlayers;
 
+        /** Create an empty snapshot for startup and shutdown. */
         private static Snapshot empty() {
             return new Snapshot(Set.of(), Map.of());
         }

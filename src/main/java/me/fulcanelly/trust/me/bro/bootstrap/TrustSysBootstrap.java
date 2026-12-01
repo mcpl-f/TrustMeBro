@@ -13,8 +13,8 @@ import me.fulcanelly.trust.me.bro.bootstrap.register.TelegramListenerRegistrar;
 import me.fulcanelly.trust.me.bro.database.LocalDatabase;
 import me.fulcanelly.trust.me.bro.database.MigrationRunner;
 import me.fulcanelly.trust.me.bro.database.repository.coreprotect.CoreProtectReadRepository;
-import me.fulcanelly.trust.me.bro.listener.minecraft.PlayerLocatorIntegration;
-import me.fulcanelly.trust.me.bro.listener.minecraft.PlayerLocatorListener;
+import me.fulcanelly.trust.me.bro.hooks.packetevents.PlayerLocatorIntegration;
+import me.fulcanelly.trust.me.bro.hooks.packetevents.PlayerLocatorListener;
 
 import org.bukkit.plugin.java.JavaPlugin;
 
