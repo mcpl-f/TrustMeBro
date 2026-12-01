@@ -9,7 +9,7 @@ import me.fulcanelly.trust.me.bro.bootstrap.bundles.BridgeServices;
 import me.fulcanelly.trust.me.bro.bootstrap.bundles.LocalRepositories;
 import me.fulcanelly.trust.me.bro.bootstrap.bundles.PluginServices;
 import me.fulcanelly.trust.me.bro.database.repository.coreprotect.CoreProtectReadRepository;
-import me.fulcanelly.trust.me.bro.hooks.packetevents.PlayerLocatorIntegration;
+import me.fulcanelly.trust.me.bro.hooks.packetevents.playerlocator.PlayerLocatorIntegration;
 import me.fulcanelly.trust.me.bro.listener.telegram.callback.TrustCallbackPayloadService;
 import me.fulcanelly.trust.me.bro.service.util.LocalizationService;
 
