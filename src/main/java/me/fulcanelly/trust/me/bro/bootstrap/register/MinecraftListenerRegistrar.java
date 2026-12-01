@@ -47,7 +47,6 @@ public final class MinecraftListenerRegistrar {
                 plugin);
 
         if (context.getPlayerLocator() != null) {
-            plugin.getServer().getPluginManager().registerEvents(context.getPlayerLocator(), plugin);
             context.getPlayerLocator().register();
         }
 
