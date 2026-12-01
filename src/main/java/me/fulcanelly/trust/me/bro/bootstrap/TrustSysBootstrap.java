@@ -67,7 +67,7 @@ public final class TrustSysBootstrap {
 
         // PacketEvents is a soft dependency; its missing classes fail only when this integration is loaded.
         try {
-            return new PlayerLocatorListener(plugin, repositories.getTrust());
+            return new PlayerLocatorHook(plugin, repositories.getTrust());
         } catch (LinkageError e) {
             plugin.getLogger().warning("Player locator integration unavailable: " + e.getMessage());
             return null;
