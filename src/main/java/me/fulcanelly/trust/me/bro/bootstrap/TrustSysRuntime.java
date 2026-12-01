@@ -7,7 +7,7 @@ import com.google.common.eventbus.EventBus;
 
 import lombok.RequiredArgsConstructor;
 import me.fulcanelly.trust.me.bro.database.LocalDatabase;
-import me.fulcanelly.trust.me.bro.hooks.packetevents.PlayerLocatorIntegration;
+import me.fulcanelly.trust.me.bro.hooks.packetevents.playerlocator.PlayerLocatorIntegration;
 
 import org.bukkit.plugin.java.JavaPlugin;
 
