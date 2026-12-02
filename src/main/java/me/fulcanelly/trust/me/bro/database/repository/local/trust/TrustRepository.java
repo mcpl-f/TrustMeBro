@@ -53,17 +53,20 @@ public final class TrustRepository {
                 .list());
     }
 
-    /** Players {@code ownerPlayer} trusts who are currently online. */
-    public List<String> findTrustedOnline(String ownerPlayer, List<String> onlinePlayers) throws SQLException {
+    /** Trust edges between currently online players, in one database query. */
+    public List<TrustEdge> findOnlineTrustEdges(List<String> onlinePlayers) throws SQLException {
         if (onlinePlayers.isEmpty()) {
             return List.of();
         }
-        return database.withHandle(handle -> handle.createQuery(SqlResources.load("trust/find-trusted-online"))
-                .bind("ownerPlayer", ownerPlayer)
+        return database.withHandle(handle -> handle.createQuery(SqlResources.load("trust/find-online-trust-edges"))
                 .bindList("onlinePlayers", onlinePlayers)
-                .mapTo(String.class)
+                .map((rs, ctx) -> new TrustEdge(
+                        rs.getString("owner_mc_name"),
+                        rs.getString("trusted_mc_name")))
                 .list());
     }
+
+    public record TrustEdge(String ownerPlayer, String trustedPlayer) {}
 
     /** Players {@code ownerPlayer} trusts, newest decision first, a page of {@code limit} rows after {@code offset}. */
     public List<String> findTrusted(String ownerPlayer, int limit, int offset) throws SQLException {
