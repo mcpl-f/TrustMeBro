@@ -1,6 +1,7 @@
 package me.fulcanelly.trust.me.bro.hooks.packetevents.playerlocator;
 
 import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
 
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -26,6 +27,21 @@ public final class PlayerLocatorHook implements PlayerLocatorIntegration {
         lifecycleListener = new PlayerLocatorLifecycleListener(packetHandler);
     }
 
+    /**
+     * Whether the server is new enough to have the player locator bar (Minecraft
+     * 1.21.6+).
+     * Call only with PacketEvents enabled. A PacketEvents too old to know 1.21.6
+     * throws a
+     * {@link LinkageError} here; a server version it cannot identify counts as too
+     * old.
+     */
+    public static boolean isSupportedServer() {
+        return PacketEvents.getAPI()
+                .getServerManager()
+                .getVersion()
+                .isNewerThanOrEquals(ServerVersion.V_1_21_6);
+    }
+
     /** Register Bukkit lifecycle events and the PacketEvents packet listener. */
     @Override
     public void register() {
@@ -40,7 +56,9 @@ public final class PlayerLocatorHook implements PlayerLocatorIntegration {
         packetHandler.scheduleRefresh();
     }
 
-    /** Unregister PacketEvents callbacks and clear all cached waypoint/trust state. */
+    /**
+     * Unregister PacketEvents callbacks and clear all cached waypoint/trust state.
+     */
     @Override
     public void shutdown() {
         if (PacketEvents.getAPI() != null && PacketEvents.getAPI().isInitialized()) {

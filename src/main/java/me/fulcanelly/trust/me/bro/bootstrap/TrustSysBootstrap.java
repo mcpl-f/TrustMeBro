@@ -3,6 +3,7 @@ package me.fulcanelly.trust.me.bro.bootstrap;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
+import java.util.logging.Logger;
 
 import lombok.RequiredArgsConstructor;
 import me.fulcanelly.trust.me.bro.bootstrap.bundles.BridgeServices;
@@ -57,19 +58,28 @@ public final class TrustSysBootstrap {
     }
 
     private PlayerLocatorIntegration playerLocator(LocalRepositories repositories) {
+        Logger logger = plugin.getLogger();
         if (!plugin.getConfig().getBoolean("minecraft.player-locator.enabled", true)) {
+            logger.info("Player locator filtering is off: disabled in config.");
             return null;
         }
         if (!plugin.getServer().getPluginManager().isPluginEnabled("packetevents")) {
-            plugin.getLogger().warning("Player locator filtering is enabled, but PacketEvents is not installed.");
+            logger.warning("Player locator filtering is off: PacketEvents is not installed or not enabled.");
             return null;
         }
 
         // PacketEvents is a soft dependency; its missing classes fail only when this integration is loaded.
         try {
-            return new PlayerLocatorHook(plugin, repositories.getTrust());
+            if (!PlayerLocatorHook.isSupportedServer()) {
+                logger.warning("Player locator filtering is off: it needs Minecraft 1.21.6+ and a PacketEvents "
+                        + "that supports this server (" + plugin.getServer().getBukkitVersion() + ").");
+                return null;
+            }
+            PlayerLocatorIntegration playerLocator = new PlayerLocatorHook(plugin, repositories.getTrust());
+            logger.info("Player locator filtering is on.");
+            return playerLocator;
         } catch (LinkageError e) {
-            plugin.getLogger().warning("Player locator integration unavailable: " + e.getMessage());
+            logger.warning("Player locator filtering is off: incompatible PacketEvents (" + e + ").");
             return null;
         }
     }

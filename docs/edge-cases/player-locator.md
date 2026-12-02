@@ -79,7 +79,7 @@ snapshot, then compare with `shown`" (main) are not atomic with each other.
 | [PL-09](#pl-09-the-database-fails-during-a-refresh) | The database fails during a refresh | By design | Code |
 | [PL-10](#pl-10-trust-is-stored-by-player-name) | Trust is stored by player name | By design | Code |
 | [PL-11](#pl-11-packetevents-may-not-know-the-joining-viewer-yet) | PacketEvents may not know the joining viewer yet | Unknown | Source (Paper only) |
-| [PL-12](#pl-12-old-packetevents-or-old-server) | Old PacketEvents or old server | Unknown | Code, Unverified |
+| [PL-12](#pl-12-old-packetevents-or-old-server) | Old PacketEvents or old server | Narrowed | Source, Code, Unverified |
 | [PL-13](#pl-13-other-packet-plugins-do-not-see-our-packets) | Other packet plugins do not see our packets | By design | Source |
 
 ## Cases
@@ -275,12 +275,23 @@ attached the player in its own `PlayerJoinEvent` handler.
 
 ### PL-12. Old PacketEvents or old server
 
-**Status:** Unknown. **Evidence:** Code, Unverified.
+**Status:** Narrowed. **Evidence:** Source (PacketEvents 2.10.1 bytecode), Code, Unverified.
 
-| Situation | Risk |
+```text
+  startup: TrustSysBootstrap.playerLocator
+    disabled in config?          -> off, logged
+    PacketEvents not enabled?    -> off, logged
+    isSupportedServer() false?   -> off, logged   (older than 1.21.6, or not identified)
+    LinkageError?                -> off, logged
+    otherwise                    -> on, logged
+```
+
+| Situation | Result |
 |---|---|
-| PacketEvents without the waypoint API | the `LinkageError` catch covers only construction; `register()` and packet callbacks are outside it |
-| Server older than 1.21.6, plugin reloaded with players online | `start()` sends waypoint packets, there is no version check |
+| Server older than 1.21.6 | the integration is not activated |
+| PacketEvents too old to know 1.21.6 | the version check throws `LinkageError`, which is caught |
+| Server version PacketEvents cannot identify | it reports 1.8.8, so filtering stays off even on a newer server |
+| PacketEvents that knows 1.21.6 but lacks the waypoint API | Unverified: `register()` and packet callbacks are outside the `LinkageError` catch |
 
 ### PL-13. Other packet plugins do not see our packets
 
