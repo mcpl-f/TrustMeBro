@@ -18,9 +18,10 @@ public final class PlayerLocatorLifecycleListener implements Listener {
         this.packetHandler = packetHandler;
     }
 
-    /** Refresh the online/trust snapshot after a player joins. */
+    /** Hide the joiner right away, then refresh the online/trust snapshot. */
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
+        packetHandler.hideJoiningPlayer(event.getPlayer().getUniqueId());
         packetHandler.scheduleRefresh();
     }
 

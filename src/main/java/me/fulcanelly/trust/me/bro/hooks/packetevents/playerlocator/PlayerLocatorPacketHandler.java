@@ -26,15 +26,16 @@ import me.fulcanelly.trust.me.bro.service.playerlocator.PlayerLocatorTrustCache;
 
 /**
  * Filters outgoing player waypoints and mirrors which dots each viewer sees.
+ * A viewer sees a player's dot only if that player trusts the viewer.
  *
  * <pre>
  * Server sends WAYPOINT
  *          |
  *       remember
  *          |
- *      trusted?
+ * online player who does not trust the viewer?
  *       /    \
- *     yes     no
+ *     no      yes
  *      |       |
  *   forward  send UNTRACK
  *
@@ -60,8 +61,8 @@ public final class PlayerLocatorPacketHandler {
         for (Player receiver : Bukkit.getOnlinePlayers()) {
             UUID receiverId = receiver.getUniqueId();
             for (UUID targetId : trustCache.onlinePlayers()) {
-                if (!targetId.equals(receiverId) && !trustCache.isTrusted(receiverId, targetId)) {
-                    PacketEvents.getAPI().getPlayerManager().sendPacket(
+                if (!targetId.equals(receiverId) && !trustCache.canSee(receiverId, targetId)) {
+                    PacketEvents.getAPI().getPlayerManager().sendPacketSilently(
                             receiver,
                             new WrapperPlayServerWaypoint(Operation.UNTRACK, syntheticWaypoint(targetId)));
                 }
@@ -77,6 +78,15 @@ public final class PlayerLocatorPacketHandler {
     /** Refresh trust data, then synchronize waypoints already observed by this handler. */
     public void refresh() {
         trustCache.refresh();
+        synchronizeWaypoints();
+    }
+
+    /**
+     * Hide a joining player's dot until the scheduled refresh has loaded their trust.
+     * Their waypoint may go out before {@code PlayerJoinEvent} (as on Paper) or after it; this covers both.
+     */
+    public void hideJoiningPlayer(UUID playerId) {
+        trustCache.markOnline(playerId);
         synchronizeWaypoints();
     }
 
@@ -114,7 +124,7 @@ public final class PlayerLocatorPacketHandler {
 
         UUID targetId = identifier.getLeft();
         UUID receiverId = receiver.getUniqueId();
-        if (targetId.equals(receiverId) || !trustCache.isOnline(targetId)) {
+        if (targetId.equals(receiverId)) {
             return;
         }
 
@@ -127,7 +137,10 @@ public final class PlayerLocatorPacketHandler {
 
         // Retain the original packet so a later trust grant can restore the waypoint.
         state.lastSeen.put(targetId, wrapper.getWaypoint());
-        if (!trustCache.isTrusted(receiverId, targetId)) {
+        // A UUID missing from the snapshot passes through but is still remembered:
+        // it is either a non-player
+        // waypoint or a joining player, whose dot has to be taken back once they are known.
+        if (trustCache.isOnline(targetId) && !trustCache.canSee(receiverId, targetId)) {
             state.shown.remove(targetId);
             wrapper.setOperation(Operation.UNTRACK);
             event.markForReEncode(true);
@@ -159,14 +172,15 @@ public final class PlayerLocatorPacketHandler {
                     continue;
                 }
 
-                boolean shouldShow = trustCache.isTrusted(receiverId, targetId);
+                boolean shouldShow = trustCache.canSee(receiverId, targetId);
                 boolean isShown = state.shown.contains(targetId);
                 if (shouldShow == isShown) {
                     continue;
                 }
 
                 Operation operation = shouldShow ? Operation.TRACK : Operation.UNTRACK;
-                PacketEvents.getAPI().getPlayerManager().sendPacket(
+                // Silently: a normal send re-enters onPacketSend, where our own UNTRACK would erase lastSeen.
+                PacketEvents.getAPI().getPlayerManager().sendPacketSilently(
                         receiver,
                         new WrapperPlayServerWaypoint(operation, waypoint.getValue()));
 

@@ -49,4 +49,4 @@ minecraft:
 
   player-locator:
     enabled: true
-    # requires PacketEvents; filters player locator dots by the viewer's trust list (Minecraft 1.21.6+)
+    # requires PacketEvents; a player's locator dot is shown only to players they trust (Minecraft 1.21.6+)

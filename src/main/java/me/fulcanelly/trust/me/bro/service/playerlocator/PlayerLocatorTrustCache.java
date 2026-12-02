@@ -19,7 +19,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 import me.fulcanelly.trust.me.bro.database.repository.local.trust.TrustRepository;
 
 /**
- * Builds and publishes immutable online/trusted-player snapshots for packet handling.
+ * Builds and publishes immutable online/visibility snapshots for packet
+ * handling.
  *
  * Bukkit player enumeration and database access happen only during refresh.
  * Packet callbacks read the volatile snapshot and never touch Bukkit or JDBC.
@@ -34,7 +35,8 @@ public final class PlayerLocatorTrustCache {
 
     /**
      * Rebuild the snapshot from trust edges between currently online players.
-     * On a database error, fail closed: online players remain known, but nobody is trusted.
+     * On a database error, fail closed: online players remain known, but nobody is
+     * trusted.
      */
     public void refresh() {
         List<Player> players = new ArrayList<>(Bukkit.getOnlinePlayers());
@@ -49,7 +51,7 @@ public final class PlayerLocatorTrustCache {
         });
 
         Set<UUID> onlineSnapshot = Set.copyOf(onlineIds);
-        Map<UUID, Set<UUID>> nextTrusted = new HashMap<>();
+        Map<UUID, Set<UUID>> nextVisible = new HashMap<>();
         try {
             for (TrustRepository.TrustEdge edge : trustRepository.findOnlineTrustEdges(onlineNames)) {
                 UUID ownerId = onlineByName.get(edge.ownerPlayer());
@@ -57,19 +59,33 @@ public final class PlayerLocatorTrustCache {
                 if (ownerId == null || trustedId == null || ownerId.equals(trustedId)) {
                     continue;
                 }
-                nextTrusted.computeIfAbsent(trustedId, ignored -> new HashSet<>()).add(ownerId);
+                // Trusting someone shares your dot with them: the trusted player is the viewer.
+                nextVisible.computeIfAbsent(trustedId, ignored -> new HashSet<>()).add(ownerId);
             }
-            nextTrusted.replaceAll((viewerId, targets) -> Set.copyOf(targets));
+            nextVisible.replaceAll((viewerId, targets) -> Set.copyOf(targets));
         } catch (SQLException e) {
             snapshot = new Snapshot(onlineSnapshot, Map.of());
             plugin.getLogger().warning("Player locator trust refresh failed: " + e.getMessage());
             return;
         }
 
-        snapshot = new Snapshot(onlineSnapshot, Map.copyOf(nextTrusted));
+        snapshot = new Snapshot(onlineSnapshot, Map.copyOf(nextVisible));
     }
 
-    /** Return the immutable set of player UUIDs included in the latest online snapshot. */
+    /**
+     * Add a joining player to the online snapshot before the next refresh. Main
+     * thread only.
+     */
+    public void markOnline(UUID playerId) {
+        Set<UUID> online = new HashSet<>(snapshot.getOnlinePlayers());
+        online.add(playerId);
+        snapshot = new Snapshot(Set.copyOf(online), snapshot.getVisibleTargets());
+    }
+
+    /**
+     * Return the immutable set of player UUIDs included in the latest online
+     * snapshot.
+     */
     public Set<UUID> onlinePlayers() {
         return snapshot.getOnlinePlayers();
     }
@@ -79,9 +95,14 @@ public final class PlayerLocatorTrustCache {
         return snapshot.getOnlinePlayers().contains(playerId);
     }
 
-    /** Check whether the viewer trusts the target in the latest snapshot. */
-    public boolean isTrusted(UUID receiverId, UUID targetId) {
-        return snapshot.getTrustedPlayers().getOrDefault(receiverId, Set.of()).contains(targetId);
+    /**
+     * Check whether the viewer may see the target's dot: the target trusts the
+     * viewer in the latest snapshot.
+     */
+    public boolean canSee(UUID viewerId, UUID targetId) {
+        return snapshot.getVisibleTargets()
+                .getOrDefault(viewerId, Set.of())
+                .contains(targetId);
     }
 
     /** Replace the current snapshot with an empty one during shutdown. */
@@ -93,7 +114,7 @@ public final class PlayerLocatorTrustCache {
     @Value
     private static class Snapshot {
         Set<UUID> onlinePlayers;
-        Map<UUID, Set<UUID>> trustedPlayers;
+        Map<UUID, Set<UUID>> visibleTargets;
 
         /** Create an empty snapshot for startup and shutdown. */
         private static Snapshot empty() {
