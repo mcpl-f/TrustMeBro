@@ -33,7 +33,7 @@ public final class PlayerLocatorTrustCache {
     private volatile Snapshot snapshot = Snapshot.empty();
 
     /**
-     * Rebuild the snapshot from currently online players and their trusted players.
+     * Rebuild the snapshot from trust edges between currently online players.
      * On a database error, fail closed: online players remain known, but nobody is trusted.
      */
     public void refresh() {
@@ -51,18 +51,15 @@ public final class PlayerLocatorTrustCache {
         Set<UUID> onlineSnapshot = Set.copyOf(onlineIds);
         Map<UUID, Set<UUID>> nextTrusted = new HashMap<>();
         try {
-            for (Player receiver : players) {
-                Set<UUID> targets = new HashSet<>();
-                for (String trustedName : trustRepository.findTrustedOnline(receiver.getName(), onlineNames)) {
-                    UUID targetId = onlineByName.get(trustedName);
-                    if (targetId != null && !targetId.equals(receiver.getUniqueId())) {
-                        targets.add(targetId);
-                    }
+            for (TrustRepository.TrustEdge edge : trustRepository.findOnlineTrustEdges(onlineNames)) {
+                UUID ownerId = onlineByName.get(edge.ownerPlayer());
+                UUID trustedId = onlineByName.get(edge.trustedPlayer());
+                if (ownerId == null || trustedId == null || ownerId.equals(trustedId)) {
+                    continue;
                 }
-                if (!targets.isEmpty()) {
-                    nextTrusted.put(receiver.getUniqueId(), Set.copyOf(targets));
-                }
+                nextTrusted.computeIfAbsent(trustedId, ignored -> new HashSet<>()).add(ownerId);
             }
+            nextTrusted.replaceAll((viewerId, targets) -> Set.copyOf(targets));
         } catch (SQLException e) {
             snapshot = new Snapshot(onlineSnapshot, Map.of());
             plugin.getLogger().warning("Player locator trust refresh failed: " + e.getMessage());
