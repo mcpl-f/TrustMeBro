@@ -52,6 +52,10 @@ public final class MigrationRunner {
             applyMigration04MaterialCounts();
             markApplied(4);
         }
+        if (!applied.contains(5)) {
+            applyMigration05PlatformPersistence();
+            markApplied(5);
+        }
     }
 
     private void applyBaseline() throws SQLException {
@@ -241,6 +245,26 @@ public final class MigrationRunner {
                   FOREIGN KEY (interaction_count_id) REFERENCES interaction_counts(id)
                 )
                 """);
+    }
+
+    /**
+     * Replaces Telegram-specific persistence names with platform-neutral identifiers.
+     * Existing records keep their IDs and are classified as Telegram records.
+     */
+    private void applyMigration05PlatformPersistence() throws SQLException {
+        execute("ALTER TABLE trust_edges RENAME COLUMN created_by_telegram_user_id TO created_by_platform_user_id");
+        execute("ALTER TABLE trust_edges ADD COLUMN created_by_platform TEXT NOT NULL DEFAULT 'TG'");
+
+        execute("ALTER TABLE reports RENAME COLUMN reported_by_telegram_user_id TO reported_by_platform_user_id");
+        execute("ALTER TABLE reports ADD COLUMN reported_by_platform TEXT NOT NULL DEFAULT 'TG'");
+
+        execute("ALTER TABLE sent_notifications RENAME COLUMN sent_type TO platform");
+        execute("ALTER TABLE sent_notifications RENAME COLUMN telegram_chat_id TO platform_chat_id");
+        execute("ALTER TABLE sent_notifications RENAME COLUMN telegram_message_id TO platform_message_id");
+        execute("UPDATE sent_notifications SET platform = UPPER(platform)");
+
+        execute("ALTER TABLE telegram_callbacks RENAME TO platform_callbacks");
+        execute("ALTER TABLE platform_callbacks ADD COLUMN platform TEXT NOT NULL DEFAULT 'TG'");
     }
 
     private Set<Integer> loadAppliedVersions() throws SQLException {
