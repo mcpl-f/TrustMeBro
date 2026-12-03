@@ -38,21 +38,35 @@ Alice still sees Bob for as long as Bob trusts her.
           +--------------------------------------------------+
             |                                              |
             v                                              v
-  synchronizeWaypoints()                     rewrites or forwards the packet
-    sends TRACK / UNTRACK                                  |
+  synchronizeWaypoints()                     sends the packet on as
+    resends everything remembered              TRACK or UNTRACK
+    as TRACK or UNTRACK                                    |
             |                                              |
-            v            both threads write                v
+            v             both threads use                 v
           +--------------------------------------------------+
           |  per viewer:  lastSeen = latest data from server |
-          |               shown    = dots we think he has    |
           +--------------------------------------------------+
 ```
 
 Trust changes made from Telegram arrive on a third thread. It writes to the database and only
 schedules a refresh on the main thread.
 
-**The root of most races:** "read the snapshot, then update `shown`" (netty) and "publish the
-snapshot, then compare with `shown`" (main) are not atomic with each other.
+**Why `lastSeen` exists:** a trust change sends no packet, and a target who stands still may
+produce none for a long time (the vanilla server sends a position `UPDATE` only after the target
+changes block; Source: 26.3 `WaypointTransmitter`). Restoring a dot right away needs our own copy.
+
+**Why there is no record of what Bob sees:** the client does not need one from us.
+
+| Packet | What the client does (Source: 26.3 `ClientWaypointManager`; older clients not checked) |
+|---|---|
+| `TRACK` | adds the waypoint or replaces it |
+| `UNTRACK` | removes it, if present |
+| `UPDATE` | changes it if present, **silently ignores it** otherwise |
+
+**Why a netty/main overlap usually heals itself:** netty remembers a waypoint *before* it reads the
+snapshot, and a silent send from the main thread is queued on Bob's event loop behind the packet
+being handled. So if the snapshot changes mid-packet, synchronize finds the entry and its packet
+arrives last. What is left is PL-14.
 
 ### What the filter does with a packet
 
@@ -60,9 +74,9 @@ snapshot, then compare with `shown`" (main) are not atomic with each other.
 |---|---|
 | is about Bob himself, or its id is not a UUID | forwards it, remembers nothing |
 | is the server's `UNTRACK` | forwards it, forgets the waypoint |
-| is about a UUID the snapshot does not know (non-player waypoint, or a player not noticed yet) | forwards it, remembers it |
-| is about an online player who trusts Bob | forwards it, remembers it |
-| is about an online player who does not trust Bob | turns it into `UNTRACK`, remembers it |
+| is about a UUID the snapshot does not know (non-player waypoint, or a player not noticed yet) | sends it as `TRACK`, remembers it |
+| is about an online player who trusts Bob | sends it as `TRACK`, remembers it |
+| is about an online player who does not trust Bob | sends it as `UNTRACK`, remembers it |
 
 ## Summary
 
@@ -70,17 +84,18 @@ snapshot, then compare with `shown`" (main) are not atomic with each other.
 |---|---|---|---|
 | [PL-01](#pl-01-our-own-packets-came-back-into-the-filter) | Our own packets came back into the filter | Closed | Source |
 | [PL-02](#pl-02-a-joining-players-dot-leaves-before-the-join-is-handled) | A joining player's dot leaves before the join is handled | Closed | Source, Test (snapshot only) |
-| [PL-03](#pl-03-the-packet-thread-overlaps-with-join-handling) | The packet thread overlaps with join handling | Narrowed | Code |
-| [PL-04](#pl-04-trust-is-granted-while-an-update-is-in-flight) | Trust is granted while an `UPDATE` is in flight | Open | Code, Unverified (client) |
-| [PL-05](#pl-05-trust-is-revoked-while-the-first-track-is-in-flight) | Trust is revoked while the first `TRACK` is in flight | Open | Code |
-| [PL-06](#pl-06-disabling-the-plugin-does-not-bring-hidden-dots-back) | Disabling the plugin does not bring hidden dots back | Open | Code, Unverified (client) |
-| [PL-07](#pl-07-after-a-reload-a-new-trust-may-have-nothing-to-restore) | After a reload a new trust may have nothing to restore | Open | Code, Unverified (client) |
+| [PL-03](#pl-03-the-packet-thread-overlaps-with-join-handling) | The packet thread overlaps with join handling | Closed | Code, Source |
+| [PL-04](#pl-04-trust-is-granted-while-an-update-is-in-flight) | Trust is granted while an `UPDATE` is in flight | Closed | Code, Source |
+| [PL-05](#pl-05-trust-is-revoked-while-the-first-track-is-in-flight) | Trust is revoked while the first `TRACK` is in flight | Closed | Code, Source |
+| [PL-06](#pl-06-disabling-the-plugin-does-not-bring-hidden-dots-back) | Disabling the plugin does not bring hidden dots back | Open | Code, Source |
+| [PL-07](#pl-07-after-a-reload-a-new-trust-may-have-nothing-to-restore) | After a reload a new trust may have nothing to restore | Narrowed | Code, Source |
 | [PL-08](#pl-08-late-packets-after-a-quit) | Late packets after a quit | Closed | Code |
 | [PL-09](#pl-09-the-database-fails-during-a-refresh) | The database fails during a refresh | By design | Code |
 | [PL-10](#pl-10-trust-is-stored-by-player-name) | Trust is stored by player name | By design | Code |
 | [PL-11](#pl-11-packetevents-may-not-know-the-joining-viewer-yet) | PacketEvents may not know the joining viewer yet | Unknown | Source (Paper only) |
 | [PL-12](#pl-12-old-packetevents-or-old-server) | Old PacketEvents or old server | Narrowed | Source, Code, Unverified |
 | [PL-13](#pl-13-other-packet-plugins-do-not-see-our-packets) | Other packet plugins do not see our packets | By design | Source |
+| [PL-14](#pl-14-a-refresh-overtakes-a-server-packet) | A refresh overtakes a server packet | Open | Code, Source |
 
 ## Cases
 
@@ -119,8 +134,8 @@ Spigot is believed to do it after the event (unverified). Both orders must work.
     refresh + synchronize ------TRACK-------> only if Alice trusts Bob
 ```
 
-**Player sees:** someone Alice trusts gets her dot one tick late. Others should not see it
-(but see PL-03).
+**Player sees:** someone Alice trusts gets her dot one tick late. Others see it at most for the
+instant between the two packets.
 **Why it was a bug:** an unknown UUID used to be forwarded and forgotten, so nothing could take
 the dot back until Alice moved.
 **Fix:** unknown UUIDs are remembered, and `hideJoiningPlayer` runs inside the join event.
@@ -128,96 +143,93 @@ Non-player waypoints are remembered too; the next synchronize drops them without
 
 ### PL-03. The packet thread overlaps with join handling
 
-**Status:** Narrowed. **Evidence:** Code.
+**Status:** Closed. **Evidence:** Code; Source (PacketEvents 2.10.1 bytecode: a silent send is a
+Netty `writeAndFlush`).
 
 ```text
   NETTY (Bob)                                 MAIN
+  lastSeen.put(Alice)
   is Alice online? -> no
                                               markOnline(Alice)
-                                              synchronize: Alice not in `shown` yet -> skip
-  shown.add(Alice), forward TRACK
-                                              next tick: refresh + synchronize -> UNTRACK
+                                              synchronize: Alice is remembered -> UNTRACK,
+                                                           queued behind the current packet
+  send TRACK
+  send the queued UNTRACK
 ```
 
-**Player sees:** Bob, who is not trusted, sees the dot flash for about one tick (longer if the
-server lags).
-**Why:** the check and the update on the netty side can straddle the main thread's work.
-**Fix idea:** let one thread own a viewer's state, for example by running the per-viewer part of
-synchronize on that connection's event loop.
+**Player sees:** nothing lasting, at most an instant flash.
+**Why it was a bug:** synchronize skipped dots missing from a separate `shown` set, which netty
+filled only after reading the snapshot.
+**Fix:** `shown` is gone. Netty remembers before it reads the snapshot, and synchronize resends
+every remembered waypoint.
 
 ### PL-04. Trust is granted while an `UPDATE` is in flight
 
-**Status:** Open. **Evidence:** Code; the client reaction is Unverified.
+**Status:** Closed. **Evidence:** Code; Source (26.3 client bytecode).
 
 ```text
   MAIN                                        NETTY (Bob)
   refresh publishes "Bob may see Alice"
-                                              UPDATE(Alice): allowed, forward as UPDATE
-                                              shown.add(Alice)
-  synchronize: should show = yes,
-               shown = yes -> TRACK is never sent
-
-  Bob's client gets an UPDATE for a dot it was told to remove
+                                              UPDATE(Alice): allowed -> sent as TRACK
+  synchronize: TRACK(Alice) again, harmless
 ```
 
-**Player sees:** the dot does not appear. The vanilla client is believed to disconnect on an
-`UPDATE` for a waypoint it does not have.
-**When:** any trust grant. That includes joins: a newcomer has no loaded trust until the refresh
-(PL-02), so every dot to or from them is restored this way. The window is tiny.
-**Fix idea:** in `onPacketSend`, if the dot is allowed but not in `shown`, rewrite `UPDATE` to
-`TRACK`. Moving work to one thread alone does not fix this one.
+**Player sees:** the dot appears.
+**Why it was a bug:** the allowed `UPDATE` was forwarded unchanged, the client ignored it because
+it did not have the waypoint, and synchronize believed the dot was already shown.
+**Fix:** allowed packets always leave as `TRACK`.
 
 ### PL-05. Trust is revoked while the first `TRACK` is in flight
 
-**Status:** Open. **Evidence:** Code.
+**Status:** Closed. **Evidence:** Code; Source (as PL-03).
 
 ```text
   NETTY (Bob)                                 MAIN
+  lastSeen.put(Alice)
   TRACK(Alice): allowed (old snapshot)
                                               refresh publishes "Bob may not see Alice"
-                                              synchronize: Alice not in `shown` yet -> skip
-  shown.add(Alice), forward TRACK
+                                              synchronize: UNTRACK, queued behind the TRACK
+  send TRACK
+  send the queued UNTRACK
 ```
 
-**Player sees:** Bob keeps seeing Alice until the next packet about her (she moves) or the next
-refresh. Unlike PL-03, no refresh is guaranteed to follow.
-**Why:** same non-atomic check and update. If the dot was already in `shown`, synchronize sends
-`UNTRACK` and the state heals itself.
-**Fix idea:** same as PL-03.
+**Player sees:** nothing lasting.
+**Why it was a bug:** same as PL-03.
+**Fix:** same as PL-03.
 
 ### PL-06. Disabling the plugin does not bring hidden dots back
 
-**Status:** Open. **Evidence:** Code; the client reaction is Unverified.
+**Status:** Open. **Evidence:** Code; Source (26.3 client bytecode).
 
 ```text
   plugin disable
     unregister the packet listener
     clear all state                 <- nobody sends TRACK for the hidden dots
   Alice moves
-    server --UPDATE(Alice)--> Bob, whose client has no such waypoint
+    server --UPDATE(Alice)--> Bob, whose client ignores it
 ```
 
-**Player sees:** hidden dots stay missing until the server sends a new `TRACK`. Possible
-disconnect, as in PL-04. A server stop is not affected: everyone is disconnected anyway.
-**Fix idea:** in `shutdown`, send a silent `TRACK` for everything in `lastSeen` that is not in
-`shown`, before clearing.
+**Player sees:** hidden dots stay missing until the server sends a new `TRACK`. A server stop is
+not affected: everyone is disconnected anyway.
+**Fix idea:** in `shutdown`, send a silent `TRACK` for everything in `lastSeen` before clearing.
 
 ### PL-07. After a reload a new trust may have nothing to restore
 
-**Status:** Open. **Evidence:** Code; the client reaction is Unverified.
+**Status:** Narrowed. **Evidence:** Code; Source (26.3 client bytecode).
 
 ```text
   plugin enable with players online
     start(): send a made-up UNTRACK for every pair without trust
              (real waypoint data is not known yet)
   Alice has not moved since, and now trusts Bob
-    synchronize: nothing in lastSeen -> no TRACK
+    synchronize: nothing in lastSeen -> nothing to send
   Alice moves
-    server --UPDATE--> allowed, forwarded --> Bob's client has no such waypoint
+    server --UPDATE--> allowed, sent as TRACK --> the dot appears
 ```
 
-**Player sees:** the dot does not come back. Possible disconnect, as in PL-04.
-**Fix idea:** the `UPDATE` to `TRACK` rewrite from PL-04 covers this too.
+**Player sees:** the dot is missing until the server sends something about Alice.
+**Fix:** sending allowed `UPDATE`s as `TRACK` brings the dot back then. Nothing can restore it
+earlier, because we have no data.
 
 ### PL-08. Late packets after a quit
 
@@ -300,6 +312,27 @@ attached the player in its own `PlayerJoinEvent` handler.
 Our `TRACK` is sent silently, with the data we saw at normal listener priority. A plugin that
 hides or rewrites waypoints later in the chain does not get to act on the restored dot.
 
+### PL-14. A refresh overtakes a server packet
+
+**Status:** Open. **Evidence:** Code; Source (as PL-03).
+
+```text
+  MAIN                                        NETTY (Bob)
+  server queues UNTRACK(Alice)
+  synchronize: Alice still in lastSeen
+               -> TRACK, queued after it
+                                              server's UNTRACK: forget Alice, send it
+                                              send our TRACK        <- the dot is back
+```
+
+**Player would see:** a dot the server removed returns and stays until the server tracks that
+player again, or Bob reconnects. With a queued `UPDATE` instead, the dot only shows a slightly old
+position until the next packet.
+**When:** a refresh has to run while netty has not yet handled a packet the server just queued.
+The window is tiny.
+**Why:** synchronize reads `lastSeen` before older server packets have updated it.
+**Fix idea:** run the per-viewer part of synchronize on that connection's event loop.
+
 ## Bottlenecks
 
 | Bottleneck | Where | Grows with | Possible improvement |
@@ -307,7 +340,7 @@ hides or rewrites waypoints later in the chain does not get to act on the restor
 | SQLite query on the main thread | `PlayerLocatorTrustCache.refresh` | every join, quit and trust change | query off the main thread, publish on it |
 | One shared database connection lock | `SqliteJdbi.withHandle` | other database work can make a tick wait | same as above |
 | Refreshes are not merged | `PlayerLocatorPacketHandler.scheduleRefresh` | N joins in one tick give N refreshes | keep at most one pending refresh |
-| Full scan of all viewer state | `synchronizeWaypoints` | viewers x targets; runs twice per join | synchronize only the affected player |
+| Every refresh resends everything | `synchronizeWaypoints` | one packet per viewer-target pair; runs twice per join | synchronize only the affected player |
 | Hidden dots still cost traffic | `onPacketSend` | every `UPDATE` of a hidden pair is sent as `UNTRACK` | cancel it when the client surely has no dot |
 | No periodic refresh | refresh triggers | after PL-09, or a manual database edit | a slow repeating refresh |
 
