@@ -74,6 +74,17 @@ public final class SuspicionDetectionService {
             SuspiciousActionType actionType,
             Material material //
     ) throws SQLException {
+        boolean hasOtherOwner = false;
+        for (String owner : owners) {
+            if (!owner.equals(interactorPlayer)) {
+                hasOtherOwner = true;
+                break;
+            }
+        }
+        if (!hasOtherOwner) {
+            return;
+        }
+
         var plugin = context.getPlugin();
         var coreProtect = context.getCoreProtect();
         var interactionCounts = context.getRepositories().getInteractionWrites();
@@ -83,8 +94,9 @@ public final class SuspicionDetectionService {
         boolean splitByRegions = plugin.getConfig().getBoolean("detection.split-by-regions.enabled", false);
         int mergeDistance = Math.max(0, plugin.getConfig().getInt("detection.split-by-regions.merge-distance", 500));
 
-        Integer wid = splitByRegions
-                ? coreProtect.findWorldId(location.getWorld().getName())
+        var world = location.getWorld();
+        Integer wid = splitByRegions && world != null
+                ? coreProtect.findWorldId(world.getName())
                 : null;
 
         for (String owner : owners) {

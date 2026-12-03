@@ -5,7 +5,10 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 import org.bukkit.Location;
@@ -18,6 +21,8 @@ public final class CoreProtectReadRepository {
 
     private final File databaseFile;
     private final Supplier<Set<String>> bannedOwners;
+    private final Map<String, Integer> worldIdCache = new ConcurrentHashMap<>();
+    private final Map<Integer, String> worldNameCache = new ConcurrentHashMap<>();
 
     public CoreProtectReadRepository(File databaseFile, Supplier<Set<String>> bannedOwners) {
         this.databaseFile = databaseFile;
@@ -38,13 +43,18 @@ public final class CoreProtectReadRepository {
 
     private Set<String> findOwners(Location location, String sqlResource) throws SQLException {
         var result = new LinkedHashSet<String>();
-        Integer worldId = findWorldId(location.getWorld().getName());
+        var world = location.getWorld();
+        if (world == null) {
+            return result;
+        }
+        Integer worldId = findWorldId(world.getName());
         if (worldId == null) {
             return result;
         }
 
+        List<String> users;
         try (var connection = openReadOnlyConnection()) {
-            var users = new SqliteJdbi(connection).withHandle(handle -> handle
+            users = new SqliteJdbi(connection).withHandle(handle -> handle
                     .createQuery(SqlResources.load(sqlResource))
                     .bind("worldId", worldId)
                     .bind("x", location.getBlockX())
@@ -52,30 +62,39 @@ public final class CoreProtectReadRepository {
                     .bind("z", location.getBlockZ())
                     .mapTo(String.class)
                     .list());
-            for (String user : users) {
-                if (!user.isBlank() && !isBanned(user)) {
-                    result.add(user);
-                }
+        }
+        if (users.isEmpty()) {
+            return result;
+        }
+        Set<String> banned = bannedOwners.get();
+        for (String user : users) {
+            if (!user.isBlank() && !banned.contains(user)) {
+                result.add(user);
             }
         }
         return result;
     }
 
-    private boolean isBanned(String user) {
-        return bannedOwners.get().contains(user);
-    }
-
     public Integer findWorldId(String worldName) throws SQLException {
-        if (!isAvailable()) {
+        if (!isAvailable() || worldName == null) {
             return null;
         }
+        Integer cached = worldIdCache.get(worldName);
+        if (cached != null) {
+            return cached;
+        }
         try (var connection = openReadOnlyConnection()) {
-            return new SqliteJdbi(connection).withHandle(handle -> handle
+            Integer worldId = new SqliteJdbi(connection).withHandle(handle -> handle
                     .createQuery("SELECT id FROM co_world WHERE world = :world")
                     .bind("world", worldName)
                     .mapTo(Integer.class)
                     .findOne()
                     .orElse(null));
+            if (worldId != null) {
+                worldIdCache.put(worldName, worldId);
+                worldNameCache.putIfAbsent(worldId, worldName);
+            }
+            return worldId;
         }
     }
 
@@ -83,13 +102,22 @@ public final class CoreProtectReadRepository {
         if (!isAvailable()) {
             return null;
         }
+        String cached = worldNameCache.get(wid);
+        if (cached != null) {
+            return cached;
+        }
         try (var connection = openReadOnlyConnection()) {
-            return new SqliteJdbi(connection).withHandle(handle -> handle
+            String worldName = new SqliteJdbi(connection).withHandle(handle -> handle
                     .createQuery("SELECT world FROM co_world WHERE id = :worldId")
                     .bind("worldId", wid)
                     .mapTo(String.class)
                     .findOne()
                     .orElse(null));
+            if (worldName != null) {
+                worldNameCache.put(wid, worldName);
+                worldIdCache.putIfAbsent(worldName, wid);
+            }
+            return worldName;
         }
     }
 
