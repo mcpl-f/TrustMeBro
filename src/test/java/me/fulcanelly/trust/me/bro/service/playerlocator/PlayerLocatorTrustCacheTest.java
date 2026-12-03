@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 
 import me.fulcanelly.trust.me.bro.database.MigrationRunner;
 import me.fulcanelly.trust.me.bro.database.SqliteJdbi;
+import me.fulcanelly.trust.me.bro.database.repository.model.Platform;
 import me.fulcanelly.trust.me.bro.database.repository.local.trust.TrustRepository;
 
 public class PlayerLocatorTrustCacheTest {
@@ -72,7 +73,7 @@ public class PlayerLocatorTrustCacheTest {
     void trustedPlayerSeesTheOneWhoTrustsThem() throws Exception {
         join("Alice", alice);
         join("Bob", bob);
-        trust.trust("Alice", "Bob", null);
+        trust.trust("Alice", "Bob", Platform.MINECRAFT, null);
 
         cache.refresh();
 
@@ -90,7 +91,7 @@ public class PlayerLocatorTrustCacheTest {
     void joiningPlayerIsOnlineButHiddenUntilRefresh() throws Exception {
         join("Bob", bob);
         cache.refresh();
-        trust.trust("Alice", "Bob", null);
+        trust.trust("Alice", "Bob", Platform.MINECRAFT, null);
         join("Alice", alice);
 
         cache.markOnline(alice);

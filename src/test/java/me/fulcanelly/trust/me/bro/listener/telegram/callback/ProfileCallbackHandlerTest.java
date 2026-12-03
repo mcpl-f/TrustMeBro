@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 
 import me.fulcanelly.trust.me.bro.bootstrap.bundles.LocalRepositories;
 import me.fulcanelly.trust.me.bro.database.MigrationRunner;
+import me.fulcanelly.trust.me.bro.database.repository.model.Platform;
 import me.fulcanelly.trust.me.bro.database.repository.model.SuspiciousActionType;
 import me.fulcanelly.trust.me.bro.listener.telegram.callback.ProfileCallbackHandler.Section;
 import me.fulcanelly.trust.me.bro.service.text.ProfileMessageBuilder;
@@ -94,9 +95,9 @@ public class ProfileCallbackHandlerTest {
      */
     @Test
     void menuButtonsOpenChildrenAndBackOpensParent() throws Exception {
-        repositories.getTrust().trust("Pa", "Alice", null);
-        repositories.getTrust().trust("Pb", "Alice", null);
-        repositories.getReports().report("Pc", null, "Alice", "Pc");
+        repositories.getTrust().trust("Pa", "Alice", Platform.MINECRAFT, null);
+        repositories.getTrust().trust("Pb", "Alice", Platform.MINECRAFT, null);
+        repositories.getReports().report("Pc", Platform.MINECRAFT, null, "Alice", "Pc");
 
         assertEquals(List.of(
                 "R>tmb:pr:123:0:Alice",
@@ -119,9 +120,9 @@ public class ProfileCallbackHandlerTest {
      */
     @Test
     void sectionScreenAddsThePathOfTitlesUnderTheProfile() throws Exception {
-        repositories.getTrust().trust("Pa", "Alice", null);
-        repositories.getTrust().trust("Pb", "Alice", null);
-        repositories.getReports().report("Pc", null, "Alice", "Pc");
+        repositories.getTrust().trust("Pa", "Alice", Platform.MINECRAFT, null);
+        repositories.getTrust().trust("Pb", "Alice", Platform.MINECRAFT, null);
+        repositories.getReports().report("Pc", Platform.MINECRAFT, null, "Alice", "Pc");
 
         assertEquals("Alice: 2 trust, 1 reports", handler.buildText("Alice", Section.MAIN));
         assertEquals("Alice: 2 trust, 1 reports\n\nR / T:", handler.buildText("Alice", Section.TRUSTERS));
@@ -154,7 +155,7 @@ public class ProfileCallbackHandlerTest {
     @Test
     void playersArePagedFiveAtATimeWithArrowsOnlyWhereThereIsAPage() throws Exception {
         for (int i = 1; i <= 11; i++) {
-            repositories.getTrust().trust(String.format("P%02d", i), "Alice", null);
+            repositories.getTrust().trust(String.format("P%02d", i), "Alice", Platform.MINECRAFT, null);
         }
         try (var statement = connection.createStatement()) {
             statement.executeUpdate("""
@@ -196,7 +197,7 @@ public class ProfileCallbackHandlerTest {
     @Test
     void noPageRowWhenEverythingFitsOnOnePage() throws Exception {
         for (int i = 1; i <= 5; i++) {
-            repositories.getTrust().trust(String.format("P%02d", i), "Alice", null);
+            repositories.getTrust().trust(String.format("P%02d", i), "Alice", Platform.MINECRAFT, null);
         }
         try (var statement = connection.createStatement()) {
             statement.executeUpdate("""
@@ -233,7 +234,7 @@ public class ProfileCallbackHandlerTest {
      */
     @Test
     void playerScreenShowsInteractionsBetweenTheTwoAndBackToTheSamePage() throws Exception {
-        repositories.getTrust().trust("P_a", "Alice", null);
+        repositories.getTrust().trust("P_a", "Alice", Platform.MINECRAFT, null);
         var writes = repositories.getInteractionWrites();
         writes.increment("P_a", "Alice", SuspiciousActionType.BREAK_BLOCK);
         writes.incrementInActivityBox("P_a", "Alice", 1, 0, 0, 500, SuspiciousActionType.BREAK_BLOCK);
@@ -261,8 +262,8 @@ public class ProfileCallbackHandlerTest {
     void playerButtonWhoseCallbackDataIsTooLongDoesNothing() throws Exception {
         String longProfile = "A".repeat(37);
         String longListed = "L".repeat(16);
-        repositories.getTrust().trust("Short", longProfile, null);
-        repositories.getTrust().trust(longListed, longProfile, null);
+        repositories.getTrust().trust("Short", longProfile, Platform.MINECRAFT, null);
+        repositories.getTrust().trust(longListed, longProfile, Platform.MINECRAFT, null);
         try (var statement = connection.createStatement()) {
             statement.executeUpdate("UPDATE trust_edges SET created_at = 1");
         }

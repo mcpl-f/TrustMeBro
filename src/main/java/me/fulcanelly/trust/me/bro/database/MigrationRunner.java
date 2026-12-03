@@ -52,6 +52,9 @@ public final class MigrationRunner {
             applyMigration04MaterialCounts();
             markApplied(4);
         }
+        if (!applied.contains(5)) {
+            applyScript(5, "migrations/05-platform-persistence");
+        }
     }
 
     private void applyBaseline() throws SQLException {
@@ -241,6 +244,16 @@ public final class MigrationRunner {
                   FOREIGN KEY (interaction_count_id) REFERENCES interaction_counts(id)
                 )
                 """);
+    }
+
+    /** Runs the script and records its version atomically: if either fails, the database stays as it was. */
+    private void applyScript(int version, String script) throws SQLException {
+        new SqliteJdbi(connection).withHandle(handle -> handle.inTransaction(transaction -> {
+            transaction.createScript(SqlResources.load(script)).execute();
+            // same connection as the transaction, so it commits or rolls back with the script
+            markApplied(version);
+            return null;
+        }));
     }
 
     private Set<Integer> loadAppliedVersions() throws SQLException {

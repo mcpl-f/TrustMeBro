@@ -5,17 +5,24 @@ import java.sql.SQLException;
 import lombok.RequiredArgsConstructor;
 import me.fulcanelly.trust.me.bro.database.SqlResources;
 import me.fulcanelly.trust.me.bro.database.SqliteJdbi;
+import me.fulcanelly.trust.me.bro.database.repository.model.Platform;
 
 @RequiredArgsConstructor
 public final class NotificationRepository {
 
     private final SqliteJdbi database;
 
-    public synchronized long insertTelegram(String interactorPlayer, long chatId, Long messageId) throws SQLException {
-        return database.withHandle(handle -> handle.createQuery(SqlResources.load("notifications/insert-telegram"))
+    public synchronized long insertForPlatform(
+            Platform platform,
+            String interactorPlayer,
+            Long platformChatId,
+            Long platformMessageId
+    ) throws SQLException {
+        return database.withHandle(handle -> handle.createQuery(SqlResources.load("notifications/insert-for-platform"))
+                .bind("platform", platform.databaseValue())
                 .bind("interactor", interactorPlayer)
-                .bind("chatId", chatId)
-                .bind("messageId", messageId)
+                .bind("chatId", platformChatId)
+                .bind("messageId", platformMessageId)
                 .bind("createdAt", System.currentTimeMillis())
                 .mapTo(Long.class)
                 .one());

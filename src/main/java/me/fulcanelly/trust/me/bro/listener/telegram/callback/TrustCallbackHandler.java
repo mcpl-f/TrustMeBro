@@ -8,6 +8,7 @@ import me.fulcanelly.tgbridge.tapi.events.CallbackQueryEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import me.fulcanelly.trust.me.bro.bootstrap.AppContext;
+import me.fulcanelly.trust.me.bro.database.repository.model.Platform;
 import me.fulcanelly.trust.me.bro.listener.telegram.callback.TrustCallbackPayloadService.Payload;
 import me.fulcanelly.trust.me.bro.service.core.TrustDecisionService.Outcome;
 
@@ -97,7 +98,7 @@ public final class TrustCallbackHandler {
         var decisions = context.getServices().getTrustDecisions();
 
         if (TrustCallbackPayloadService.ACTION_TRUST.equals(payload.getAction())) {
-            Outcome outcome = decisions.trust(ownerPlayer, interactorPlayer, telegramUserId);
+            Outcome outcome = decisions.trust(ownerPlayer, interactorPlayer, Platform.TG, telegramUserId);
             if (outcome == Outcome.ALREADY_TRUSTED) {
                 event.answer(messages.format(
                         "callback.already-trusted",
@@ -112,7 +113,7 @@ public final class TrustCallbackHandler {
             return;
         }
 
-        Outcome outcome = decisions.report(ownerPlayer, interactorPlayer, telegramUserId);
+        Outcome outcome = decisions.report(ownerPlayer, interactorPlayer, Platform.TG, telegramUserId);
         if (outcome == Outcome.ALREADY_REPORTED) {
             event.answer(messages.format(
                     "callback.already-reported",
