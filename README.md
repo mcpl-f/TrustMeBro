@@ -48,9 +48,13 @@ Press a button → short confirmation (e.g. “Alice now trusts Griefer”).
 
 ## Setup
 
-Need
- - **CoreProtect** and **tg-bridge** / mctg-bridge (Telegram + linked Minecraft accounts).
- - **PacketEvents** is optional; it enables player locator filtering on Minecraft 1.21.6+ when `minecraft.player-locator.enabled` is true: your dot is shown only to players you trust.
+Plugin dependencies:
+
+| Name | Type | Description |
+| --- | --- | --- |
+| **CoreProtect** | Required | Provides block interaction data - history who owns what |
+| [**mctg-bridge**](https://github.com/fulcanelly/mctg-bridge) | Required | Connects Telegram with linked Minecraft accounts, notification sends |
+| **PacketEvents** | Optional | needed to hide player locator on Minecraft 1.21.6+ when `minecraft.player-locator.enabled` is true, so your dot is shown only to players you trust. |
 
 Drop the jar in `plugins/`, start once, tweak `config.yml` if you want.
 
