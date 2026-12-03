@@ -128,7 +128,7 @@ public final class NotificationService implements Runnable {
                         messageText,
                         messageBuilder.buildKeyboard(interactor));
 
-        long notificationId = notifications.insert(Platform.TG, interactor, chatId, message.getMsgId());
+        long notificationId = notifications.insertForPlatform(Platform.TG, interactor, chatId, message.getMsgId());
         pendingInteractions.attachNotificationByIds(interCountIds, notificationId);
         return Optional.empty();
     }

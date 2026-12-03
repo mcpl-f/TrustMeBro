@@ -38,15 +38,6 @@ public final class TrustRepository {
                 .execute());
     }
 
-    /**
-     * Compatibility for callers using the pre-platform API.
-     * New entry points must pass their platform explicitly.
-     */
-    @Deprecated
-    public void trust(String ownerPlayer, String trustedPlayer, Long platformUserId) throws SQLException {
-        trust(ownerPlayer, trustedPlayer, Platform.TG, platformUserId);
-    }
-
     public void untrust(String ownerPlayer, String trustedPlayer) throws SQLException {
         database.withHandle(handle -> handle.createUpdate(
                         "DELETE FROM trust_edges WHERE owner_mc_name = :owner AND trusted_mc_name = :trusted")

@@ -8,6 +8,7 @@ One file per feature. The maintenance rules are in [CLAUDE.md](../../CLAUDE.md#e
 | Feature | File |
 |---|---|
 | Player locator filtering | [player-locator.md](player-locator.md) |
+| Database migrations | [database-migrations.md](database-migrations.md) |
 
 ## Status
 

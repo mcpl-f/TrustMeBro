@@ -12,13 +12,13 @@ public final class NotificationRepository {
 
     private final SqliteJdbi database;
 
-    public synchronized long insert(
+    public synchronized long insertForPlatform(
             Platform platform,
             String interactorPlayer,
             Long platformChatId,
             Long platformMessageId
     ) throws SQLException {
-        return database.withHandle(handle -> handle.createQuery(SqlResources.load("notifications/insert"))
+        return database.withHandle(handle -> handle.createQuery(SqlResources.load("notifications/insert-for-platform"))
                 .bind("platform", platform.databaseValue())
                 .bind("interactor", interactorPlayer)
                 .bind("chatId", platformChatId)
@@ -26,15 +26,5 @@ public final class NotificationRepository {
                 .bind("createdAt", System.currentTimeMillis())
                 .mapTo(Long.class)
                 .one());
-    }
-
-    /**
-     * Compatibility for existing Telegram notification callers.
-     * New transports must use {@link #insert(Platform, String, Long, Long)}.
-     */
-    @Deprecated
-    public synchronized long insertTelegram(String interactorPlayer, long chatId, Long messageId)
-            throws SQLException {
-        return insert(Platform.TG, interactorPlayer, chatId, messageId);
     }
 }

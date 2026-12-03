@@ -53,8 +53,7 @@ public final class MigrationRunner {
             markApplied(4);
         }
         if (!applied.contains(5)) {
-            applyMigration05PlatformPersistence();
-            markApplied(5);
+            applyScript(5, "migrations/05-platform-persistence");
         }
     }
 
@@ -247,24 +246,14 @@ public final class MigrationRunner {
                 """);
     }
 
-    /**
-     * Replaces Telegram-specific persistence names with platform-neutral identifiers.
-     * Existing records keep their IDs and are classified as Telegram records.
-     */
-    private void applyMigration05PlatformPersistence() throws SQLException {
-        execute("ALTER TABLE trust_edges RENAME COLUMN created_by_telegram_user_id TO created_by_platform_user_id");
-        execute("ALTER TABLE trust_edges ADD COLUMN created_by_platform TEXT NOT NULL DEFAULT 'tg'");
-
-        execute("ALTER TABLE reports RENAME COLUMN reported_by_telegram_user_id TO reported_by_platform_user_id");
-        execute("ALTER TABLE reports ADD COLUMN reported_by_platform TEXT NOT NULL DEFAULT 'tg'");
-
-        execute("ALTER TABLE sent_notifications RENAME COLUMN sent_type TO platform");
-        execute("ALTER TABLE sent_notifications RENAME COLUMN telegram_chat_id TO platform_chat_id");
-        execute("ALTER TABLE sent_notifications RENAME COLUMN telegram_message_id TO platform_message_id");
-        execute("UPDATE sent_notifications SET platform = LOWER(platform)");
-
-        execute("ALTER TABLE telegram_callbacks RENAME TO platform_callbacks");
-        execute("ALTER TABLE platform_callbacks ADD COLUMN platform TEXT NOT NULL DEFAULT 'tg'");
+    /** Runs the script and records its version atomically: if either fails, the database stays as it was. */
+    private void applyScript(int version, String script) throws SQLException {
+        new SqliteJdbi(connection).withHandle(handle -> handle.inTransaction(transaction -> {
+            transaction.createScript(SqlResources.load(script)).execute();
+            // same connection as the transaction, so it commits or rolls back with the script
+            markApplied(version);
+            return null;
+        }));
     }
 
     private Set<Integer> loadAppliedVersions() throws SQLException {

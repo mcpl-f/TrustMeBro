@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import me.fulcanelly.trust.me.bro.database.MigrationRunner;
 import me.fulcanelly.trust.me.bro.database.SqliteJdbi;
+import me.fulcanelly.trust.me.bro.database.repository.model.Platform;
 import me.fulcanelly.trust.me.bro.database.repository.local.notifications.NotificationRepository;
 import me.fulcanelly.trust.me.bro.database.repository.model.InteractionCount;
 import me.fulcanelly.trust.me.bro.database.repository.model.MaterialTotal;
@@ -195,7 +196,7 @@ public class InteractionMaterialCountsRepositoryTest {
         pending.markSkippedByIds(List.of(low), "test");
         assertEquals(List.of("Ready"), pending.findInteractorsReadyForNotification(0, thresholds));
 
-        long notificationId = new NotificationRepository(database).insertTelegram("Ready", 123L, null);
+        long notificationId = new NotificationRepository(database).insertForPlatform(Platform.TG, "Ready", 123L, null);
         pending.attachNotification("Ready", List.of("Alice"), notificationId);
         assertTrue(pending.findPendingForOwner("Alice").isEmpty());
     }

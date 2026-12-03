@@ -40,16 +40,6 @@ public final class ReportRepository {
                 .execute());
     }
 
-    /**
-     * Compatibility for callers using the pre-platform API.
-     * New entry points must pass their platform explicitly.
-     */
-    @Deprecated
-    public void report(String reporterPlayer, Long platformUserId, String interactorPlayer, String ownerPlayer)
-            throws SQLException {
-        report(reporterPlayer, Platform.TG, platformUserId, interactorPlayer, ownerPlayer);
-    }
-
     public void delete(String interactorPlayer, String ownerPlayer) throws SQLException {
         database.withHandle(handle -> handle.createUpdate(
                         "DELETE FROM reports WHERE interactor_player = :interactor AND owner = :owner")

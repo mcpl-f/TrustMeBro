@@ -51,6 +51,7 @@ public final class TReportCommand implements CommandExecutor {
 
         try {
             Outcome outcome = context.getServices().getTrustDecisions()
+                    // null: Minecraft has no numeric user id, the actor is stored by player name
                     .report(ownerPlayer, interactorPlayer, Platform.MINECRAFT, null);
 
             if (outcome == Outcome.ALREADY_REPORTED) {
