@@ -27,4 +27,14 @@ public final class NotificationRepository {
                 .mapTo(Long.class)
                 .one());
     }
+
+    /**
+     * Compatibility for existing Telegram notification callers.
+     * New transports must use {@link #insert(Platform, String, Long, Long)}.
+     */
+    @Deprecated
+    public synchronized long insertTelegram(String interactorPlayer, long chatId, Long messageId)
+            throws SQLException {
+        return insert(Platform.TG, interactorPlayer, chatId, messageId);
+    }
 }
