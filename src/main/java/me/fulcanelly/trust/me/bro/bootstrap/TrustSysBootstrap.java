@@ -3,6 +3,7 @@ package me.fulcanelly.trust.me.bro.bootstrap;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
+import java.util.logging.Logger;
 
 import lombok.RequiredArgsConstructor;
 import me.fulcanelly.trust.me.bro.bootstrap.bundles.BridgeServices;
@@ -13,6 +14,8 @@ import me.fulcanelly.trust.me.bro.bootstrap.register.TelegramListenerRegistrar;
 import me.fulcanelly.trust.me.bro.database.LocalDatabase;
 import me.fulcanelly.trust.me.bro.database.MigrationRunner;
 import me.fulcanelly.trust.me.bro.database.repository.coreprotect.CoreProtectReadRepository;
+import me.fulcanelly.trust.me.bro.hooks.packetevents.playerlocator.PlayerLocatorHook;
+import me.fulcanelly.trust.me.bro.hooks.packetevents.playerlocator.PlayerLocatorIntegration;
 
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -38,7 +41,8 @@ public final class TrustSysBootstrap {
         BridgeServices bridge = BridgeServices.buildFromPlugin(plugin);
         LocalDatabase database = database();
         LocalRepositories repositories = LocalRepositories.buildFromConnection(database.getConnection());
-        AppContext app = AppContext.create(plugin, bridge, repositories, coreProtect);
+        PlayerLocatorIntegration playerLocator = playerLocator(repositories);
+        AppContext app = AppContext.create(plugin, bridge, repositories, coreProtect, playerLocator);
 
         new MinecraftListenerRegistrar(app).register();
         List<Object> telegramListeners = new TelegramListenerRegistrar(app).register();
@@ -49,7 +53,35 @@ public final class TrustSysBootstrap {
                 database,
                 bridge.getEventBus(),
                 telegramListeners,
-                notificationTaskId));
+                notificationTaskId,
+                playerLocator));
+    }
+
+    private PlayerLocatorIntegration playerLocator(LocalRepositories repositories) {
+        Logger logger = plugin.getLogger();
+        if (!plugin.getConfig().getBoolean("minecraft.player-locator.enabled", true)) {
+            logger.info("Player locator filtering is off: disabled in config.");
+            return null;
+        }
+        if (!plugin.getServer().getPluginManager().isPluginEnabled("packetevents")) {
+            logger.warning("Player locator filtering is off: PacketEvents is not installed or not enabled.");
+            return null;
+        }
+
+        // PacketEvents is a soft dependency; its missing classes fail only when this integration is loaded.
+        try {
+            if (!PlayerLocatorHook.isSupportedServer()) {
+                logger.warning("Player locator filtering is off: it needs Minecraft 1.21.6+ and a PacketEvents "
+                        + "that supports this server (" + plugin.getServer().getBukkitVersion() + ").");
+                return null;
+            }
+            PlayerLocatorIntegration playerLocator = new PlayerLocatorHook(plugin, repositories.getTrust());
+            logger.info("Player locator filtering is on.");
+            return playerLocator;
+        } catch (LinkageError e) {
+            logger.warning("Player locator filtering is off: incompatible PacketEvents (" + e + ").");
+            return null;
+        }
     }
 
     private LocalDatabase database() throws SQLException {

@@ -7,6 +7,7 @@ import com.google.common.eventbus.EventBus;
 
 import lombok.RequiredArgsConstructor;
 import me.fulcanelly.trust.me.bro.database.LocalDatabase;
+import me.fulcanelly.trust.me.bro.hooks.packetevents.playerlocator.PlayerLocatorIntegration;
 
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -18,17 +19,21 @@ import org.bukkit.plugin.java.JavaPlugin;
  * shutdown cleanup from leaking back into the plugin entrypoint.
  */
 @RequiredArgsConstructor
-public final class TrustSysRuntime {
+public class TrustSysRuntime {
 
     private final JavaPlugin plugin;
     private final LocalDatabase database;
     private final EventBus eventBus;
     private final List<Object> eventBusListeners;
     private final int notificationTaskId;
+    private final PlayerLocatorIntegration playerLocator;
 
     public void stop() {
         if (notificationTaskId != -1) {
             plugin.getServer().getScheduler().cancelTask(notificationTaskId);
+        }
+        if (playerLocator != null) {
+            playerLocator.shutdown();
         }
         eventBusListeners.forEach(eventBus::unregister);
         try {

@@ -9,6 +9,7 @@ import me.fulcanelly.trust.me.bro.bootstrap.bundles.BridgeServices;
 import me.fulcanelly.trust.me.bro.bootstrap.bundles.LocalRepositories;
 import me.fulcanelly.trust.me.bro.bootstrap.bundles.PluginServices;
 import me.fulcanelly.trust.me.bro.database.repository.coreprotect.CoreProtectReadRepository;
+import me.fulcanelly.trust.me.bro.hooks.packetevents.playerlocator.PlayerLocatorIntegration;
 import me.fulcanelly.trust.me.bro.listener.telegram.callback.TrustCallbackPayloadService;
 import me.fulcanelly.trust.me.bro.service.util.LocalizationService;
 
@@ -34,6 +35,7 @@ public final class AppContext {
     private final BridgeServices bridge;
     private final LocalRepositories repositories;
     private final CoreProtectReadRepository coreProtect;
+    private final PlayerLocatorIntegration playerLocator;
     private final LocalizationService messages;
     private final TrustCallbackPayloadService callbackPayloads;
 
@@ -44,13 +46,15 @@ public final class AppContext {
             JavaPlugin plugin,
             BridgeServices bridge,
             LocalRepositories repositories,
-            CoreProtectReadRepository coreProtect //
+            CoreProtectReadRepository coreProtect,
+            PlayerLocatorIntegration playerLocator //
     ) {
         AppContext context = new AppContext(
                 plugin,
                 bridge,
                 repositories,
                 coreProtect,
+                playerLocator,
                 new LocalizationService(plugin),
                 new TrustCallbackPayloadService());
         context.services = PluginServices.build(context);
