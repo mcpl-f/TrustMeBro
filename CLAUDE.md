@@ -41,3 +41,14 @@ Readability > cleverness > theoretical purity. The package tree should explain w
 - `mvn test`
 - no new dependency cycle between top-level packages
 - no orphan tasks/resources
+
+## Edge-case docs
+`docs/edge-cases/` records the races, lifecycle corner cases and bottlenecks of a feature that are hard to see from the code. One file per feature, in English, listed in `docs/edge-cases/README.md`, which also defines the status and evidence words and the case template.
+
+- Read the feature's file before changing that feature.
+- Update it in the same change that finds, causes, narrows or closes a case, or moves the code it describes. Keep the summary table and the case section in step.
+- Each case has a stable ID (`PL-04`), a summary row and a section with an ASCII timeline. New cases take the next number; never renumber or reuse one.
+- Keep closed cases: they explain why the code looks the way it does.
+- Claim only what was checked. A guess stays `Unverified` until someone reproduces it or reads the source. After a server or dependency upgrade, re-check the cases that rest on `Source`.
+- Write for a developer who has not read the code: plain language, the effect a player sees, tables over long prose. Point at classes and methods, not line numbers.
+- Add a file only for a feature with real concurrency, lifecycle or compatibility traps, not for every command.

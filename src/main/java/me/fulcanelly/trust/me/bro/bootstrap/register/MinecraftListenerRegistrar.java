@@ -46,6 +46,10 @@ public final class MinecraftListenerRegistrar {
                 new PlayerJoinNotificationListener(context),
                 plugin);
 
+        if (context.getPlayerLocator() != null) {
+            context.getPlayerLocator().register();
+        }
+
         bindCommand("new_trust_region", new NewTrustRegionCommand(context));
         bindCommand("ttrust", new TTrustCommand(context));
         bindCommand("treport", new TReportCommand(context));

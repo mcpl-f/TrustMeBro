@@ -46,3 +46,7 @@ minecraft:
 
   notify-instantly: true
   # when true: if owner is online, notify immediately on new interaction (and without debounce)
+
+  player-locator:
+    enabled: true
+    # requires PacketEvents; a player's locator dot is shown only to players they trust (Minecraft 1.21.6+)
