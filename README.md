@@ -20,17 +20,11 @@ Trust is one-way. Report does not ban anyone by itself.
 
 Grief and “oops I broke your house” look the same. Admins drown if every block break is an alert. This sits in the middle: catch weird interactions, let the owner decide, escalate what people care about.
 
-## Setup
+## How it feels
 
-Need
- - **CoreProtect** and **tg-bridge** / mctg-bridge (Telegram + linked Minecraft accounts).
- - **PacketEvents** is optional; it enables player locator filtering on Minecraft 1.21.6+ when `minecraft.player-locator.enabled` is true: your dot is shown only to players you trust.
+![alt text](docs/img/1.png)
 
-Drop the jar in `plugins/`, start once, tweak `config.yml` if you want.
-
-## How it feels (Telegram)
-
-### Warning (with buttons)
+### Warning 
 
 ```text
 Player Griefer interacted with blocks associated with:
@@ -52,31 +46,20 @@ Do you trust this player?
 
 Press a button → short confirmation (e.g. “Alice now trusts Griefer”).
 
-### `/truststats`
+## Setup
 
-```text
-Top 3 trusted players:
-- Steve, trusted by Alice, Bob
-- Alex, trusted by 12
+Need
+ - **CoreProtect** and **tg-bridge** / mctg-bridge (Telegram + linked Minecraft accounts).
+ - **PacketEvents** is optional; it enables player locator filtering on Minecraft 1.21.6+ when `minecraft.player-locator.enabled` is true: your dot is shown only to players you trust.
 
-Top 3 suspicious players:
-- Herozero, interactions 7582, owners 332
-^ in regions «a» / «b» — and 5 more
-- I_dead_to_lol, interactions 5584, owners 257
-
-Top 3 most reported:
-- Griefer, reported by Alice, Bob, Carol
-- Scout, reported by 7
-```
+Drop the jar in `plugins/`, start once, tweak `config.yml` if you want.
 
 ## Telegram commands
 
 | Command | What it does |
 | --- | --- |
 | *(auto warning)* | Message + **Trust** / **Report** buttons when someone messes with linked owners’ stuff |
-| `/truststats` | Top trusted, suspicious (with regions), and most reported players |
-| `/myprofile` | Your profile: who trusts / reported you, your own trust and report counts, players still waiting for your decision (watch is a placeholder). Buttons *My reputation* / *My decisions* switch the message in place (stubs for now), *Back* restores it; only the author can press them |
-| `/mctrust` | Stub / linked account check (WIP) |
+| `/rep` | Player profile: who trusts / reported you, your own trust and report counts, players still waiting for your decision (watch is a placeholder). Buttons *My reputation* / *My decisions* switch the message in place (stubs for now), *Back* restores it; only the author can press them |
 
 Same decisions in-game: `/ttrust <player>`, `/treport <player>`. Optional join reminder in Minecraft chat (`minecraft.notify-on-join`). Staff can name places with `/new_trust_region`.
 
