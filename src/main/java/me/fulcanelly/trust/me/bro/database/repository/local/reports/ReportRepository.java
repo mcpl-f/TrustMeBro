@@ -32,7 +32,7 @@ public final class ReportRepository {
     ) throws SQLException {
         database.withHandle(handle -> handle.createUpdate(SqlResources.load("reports/insert"))
                 .bind("reporter", reporterPlayer)
-                .bind("platform", platform.name())
+                .bind("platform", platform.databaseValue())
                 .bind("platformUserId", platformUserId)
                 .bind("interactor", interactorPlayer)
                 .bind("owner", ownerPlayer)
