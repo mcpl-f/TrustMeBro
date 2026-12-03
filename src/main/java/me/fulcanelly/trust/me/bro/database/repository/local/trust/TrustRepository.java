@@ -6,6 +6,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import me.fulcanelly.trust.me.bro.database.SqlResources;
 import me.fulcanelly.trust.me.bro.database.SqliteJdbi;
+import me.fulcanelly.trust.me.bro.database.repository.model.Platform;
 
 @RequiredArgsConstructor
 public final class TrustRepository {
@@ -22,12 +23,18 @@ public final class TrustRepository {
                 .isPresent());
     }
 
-    public void trust(String ownerPlayer, String trustedPlayer, Long telegramUserId) throws SQLException {
+    public void trust(
+            String ownerPlayer,
+            String trustedPlayer,
+            Platform platform,
+            Long platformUserId
+    ) throws SQLException {
         database.withHandle(handle -> handle.createUpdate(SqlResources.load("trust/insert"))
                 .bind("owner", ownerPlayer)
                 .bind("trusted", trustedPlayer)
                 .bind("createdAt", System.currentTimeMillis())
-                .bind("telegramUserId", telegramUserId)
+                .bind("platform", platform.name())
+                .bind("platformUserId", platformUserId)
                 .execute());
     }
 
