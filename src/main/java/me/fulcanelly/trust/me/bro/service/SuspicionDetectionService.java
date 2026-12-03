@@ -1,6 +1,8 @@
 package me.fulcanelly.trust.me.bro.service;
 
 import java.sql.SQLException;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 import org.bukkit.Location;
@@ -43,12 +45,19 @@ public final class SuspicionDetectionService {
         }
     }
 
-    public void recordContainerAction(Player interactor, Location location) {
+    public void recordContainerAction(Player interactor, List<Location> locations) {
+        if (locations.isEmpty()) {
+            return;
+        }
         try {
+            Set<String> owners = new LinkedHashSet<>();
+            for (Location location : locations) {
+                owners.addAll(context.getCoreProtect().findContainerOwners(location));
+            }
             record(
                     interactor.getName(),
-                    context.getCoreProtect().findContainerOwners(location),
-                    location,
+                    owners,
+                    locations.get(0),
                     SuspiciousActionType.INTERACT_CONTAINER,
                     // no material: the container count on the row is enough, see
                     // InteractionMaterialCountsRepository
