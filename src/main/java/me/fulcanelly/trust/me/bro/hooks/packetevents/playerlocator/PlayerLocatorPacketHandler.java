@@ -101,6 +101,32 @@ public final class PlayerLocatorPacketHandler {
         });
     }
 
+    /** Re-send TRACK for dots hidden from online viewers before the plugin disables. */
+    public void restoreHiddenWaypoints() {
+        for (Map.Entry<UUID, ReceiverWaypoints> entry : receiverWaypoints.entrySet()) {
+            Player receiver = Bukkit.getPlayer(entry.getKey());
+            if (receiver == null) {
+                continue;
+            }
+
+            ReceiverWaypoints state = entry.getValue();
+            synchronized (state) {
+                for (Map.Entry<UUID, TrackedWaypoint> waypoint : state.lastSeen.entrySet()) {
+                    UUID targetId = waypoint.getKey();
+                    if (state.shown.contains(targetId)
+                            || !trustCache.isOnline(targetId)
+                            || Bukkit.getPlayer(targetId) == null) {
+                        continue;
+                    }
+                    PacketEvents.getAPI().getPlayerManager().sendPacketSilently(
+                            receiver,
+                            new WrapperPlayServerWaypoint(Operation.TRACK, waypoint.getValue()));
+                    state.shown.add(targetId);
+                }
+            }
+        }
+    }
+
     /** Clear all packet and trust state during plugin shutdown. */
     public void clear() {
         trustCache.clear();
