@@ -57,12 +57,13 @@ public final class PlayerLocatorHook implements PlayerLocatorIntegration {
     }
 
     /**
-     * Unregister PacketEvents callbacks and clear all cached waypoint/trust state.
+     * Unregister PacketEvents callbacks, restore hidden dots, and clear all cached state.
      */
     @Override
     public void shutdown() {
         if (PacketEvents.getAPI() != null && PacketEvents.getAPI().isInitialized()) {
             PacketEvents.getAPI().getEventManager().unregisterListener(packetListener);
+            packetHandler.restoreHiddenWaypoints();
         }
         packetHandler.clear();
     }
