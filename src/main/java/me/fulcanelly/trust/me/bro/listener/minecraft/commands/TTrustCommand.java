@@ -2,6 +2,7 @@ package me.fulcanelly.trust.me.bro.listener.minecraft.commands;
 
 import lombok.RequiredArgsConstructor;
 import me.fulcanelly.trust.me.bro.bootstrap.AppContext;
+import me.fulcanelly.trust.me.bro.database.repository.model.Platform;
 import me.fulcanelly.trust.me.bro.service.core.TrustDecisionService.Outcome;
 import me.fulcanelly.trust.me.bro.service.util.MinecraftPlayers;
 
@@ -47,11 +48,9 @@ public final class TTrustCommand implements CommandExecutor {
             return true;
         }
 
-        Long telegramUserId = context.getBridge().getReception().getTgByUser(ownerPlayer).orElse(null);
-
         try {
             Outcome outcome = context.getServices().getTrustDecisions()
-                    .trust(ownerPlayer, interactorPlayer, telegramUserId);
+                    .trust(ownerPlayer, interactorPlayer, Platform.MINECRAFT, null);
 
             if (outcome == Outcome.ALREADY_TRUSTED) {
                 reply(player, ChatColor.GRAY, messages.format(
