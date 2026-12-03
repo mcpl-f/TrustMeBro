@@ -11,7 +11,8 @@ import me.fulcanelly.trust.me.bro.database.repository.model.Platform;
 import me.fulcanelly.trust.me.bro.service.util.MinecraftPlayers;
 
 /**
- * Shared trust / report writes used by Telegram callbacks and Minecraft commands.
+ * Shared trust / report writes used by Telegram callbacks and Minecraft
+ * commands.
  */
 @RequiredArgsConstructor
 public class TrustDecisionService {
@@ -29,8 +30,11 @@ public class TrustDecisionService {
             String ownerPlayer,
             String interactorPlayer,
             Platform platform,
-            Long platformUserId
-    ) throws SQLException {
+            Long platformUserId) throws SQLException {
+        // TODO might make sense to add check if `ownerPlayer` is acutally related to
+        // `platformUserId`
+        // (but check would be platform-specific), none for minecaft
+
         var trustRepository = context.getRepositories().getTrust();
         var reportRepository = context.getRepositories().getReports();
 
@@ -53,8 +57,10 @@ public class TrustDecisionService {
             String ownerPlayer,
             String interactorPlayer,
             Platform platform,
-            Long platformUserId
-    ) throws SQLException {
+            Long platformUserId) throws SQLException {
+        // TODO might make sense to add check if `ownerPlayer` is acutally related to
+        // `platformUserId`
+        // (but check would be platform-specific), none for minecaft
         var trustRepository = context.getRepositories().getTrust();
         var reportRepository = context.getRepositories().getReports();
 
