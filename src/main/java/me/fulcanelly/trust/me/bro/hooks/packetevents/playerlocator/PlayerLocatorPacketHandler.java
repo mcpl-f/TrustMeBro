@@ -1,7 +1,6 @@
 package me.fulcanelly.trust.me.bro.hooks.packetevents.playerlocator;
 
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -25,11 +24,11 @@ import org.bukkit.plugin.java.JavaPlugin;
 import me.fulcanelly.trust.me.bro.service.playerlocator.PlayerLocatorTrustCache;
 
 /**
- * Filters outgoing player waypoints and mirrors which dots each viewer sees.
+ * Filters outgoing player waypoints.
  * A viewer sees a player's dot only if that player trusts the viewer.
  *
  * <pre>
- * Server sends WAYPOINT
+ * Server sends TRACK / UPDATE
  *          |
  *       remember
  *          |
@@ -37,13 +36,14 @@ import me.fulcanelly.trust.me.bro.service.playerlocator.PlayerLocatorTrustCache;
  *       /    \
  *     no      yes
  *      |       |
- *   forward  send UNTRACK
+ * send TRACK  send UNTRACK
  *
- * Trust changes -> refresh trust snapshot -> synchronize already-seen waypoints
+ * Trust changes -> refresh trust snapshot -> resend every remembered waypoint
  * </pre>
  *
- * A hidden waypoint stays in {@code lastSeen}, so granting trust can restore it
- * immediately without waiting for the server to send another update.
+ * What is on a viewer's screen is not tracked: for the client TRACK means "add
+ * or replace" and UNTRACK means "remove if present", so both are safe to send
+ * without knowing it.
  */
 @RequiredArgsConstructor
 public final class PlayerLocatorPacketHandler {
@@ -51,10 +51,26 @@ public final class PlayerLocatorPacketHandler {
     private final JavaPlugin plugin;
     private final PlayerLocatorTrustCache trustCache;
 
-    /** Viewer UUID -> waypoint state currently mirrored for that viewer. */
-    private final Map<UUID, ReceiverWaypoints> receiverWaypoints = new ConcurrentHashMap<>();
+    /**
+     * Viewer UUID -> target UUID -> latest waypoint the server sent to that viewer,
+     * hidden ones included.
+     * <p>
+     * Why it is stored: the server knows nothing about trust, so a trust change
+     * sends no packet, and a target who stands still may produce none for a long
+     * time. To show a newly allowed dot right away we have to send it ourselves,
+     * and this is our only copy of its data. Joins depend on it too: the first
+     * dots usually arrive before the joiner's trust is loaded and get hidden.
+     * (Hiding a dot needs no copy, the UUID is enough.)
+     * <p>
+     * Concurrent: packet callbacks and Bukkit refreshes use it from different
+     * threads.
+     */
+    private final Map<UUID, Map<UUID, TrackedWaypoint>> lastSeen = new ConcurrentHashMap<>();
 
-    /** Initialize the trust snapshot and clear stale dots left on clients after a reload. */
+    /**
+     * Initialize the trust snapshot and clear stale dots left on clients after a
+     * reload.
+     */
     public void start() {
         refresh();
 
@@ -62,9 +78,11 @@ public final class PlayerLocatorPacketHandler {
             UUID receiverId = receiver.getUniqueId();
             for (UUID targetId : trustCache.onlinePlayers()) {
                 if (!targetId.equals(receiverId) && !trustCache.canSee(receiverId, targetId)) {
-                    PacketEvents.getAPI().getPlayerManager().sendPacketSilently(
-                            receiver,
-                            new WrapperPlayServerWaypoint(Operation.UNTRACK, syntheticWaypoint(targetId)));
+                    PacketEvents.getAPI()
+                            .getPlayerManager()
+                            .sendPacketSilently(
+                                    receiver,
+                                    new WrapperPlayServerWaypoint(Operation.UNTRACK, syntheticWaypoint(targetId)));
                 }
             }
         }
@@ -75,38 +93,41 @@ public final class PlayerLocatorPacketHandler {
         Bukkit.getScheduler().runTask(plugin, this::refresh);
     }
 
-    /** Refresh trust data, then synchronize waypoints already observed by this handler. */
+    /**
+     * Refresh trust data, then synchronize waypoints already observed by this
+     * handler.
+     */
     public void refresh() {
         trustCache.refresh();
         synchronizeWaypoints();
     }
 
     /**
-     * Hide a joining player's dot until the scheduled refresh has loaded their trust.
-     * Their waypoint may go out before {@code PlayerJoinEvent} (as on Paper) or after it; this covers both.
+     * Hide a joining player's dot until the scheduled refresh has loaded their
+     * trust.
+     * Their waypoint may go out before {@code PlayerJoinEvent} (as on Paper) or
+     * after it; this covers both.
      */
     public void hideJoiningPlayer(UUID playerId) {
         trustCache.markOnline(playerId);
         synchronizeWaypoints();
     }
 
-    /** Remove all cached state associated with a player who has left the server. */
+    /** Forget a player who has left the server, both as a viewer and as a target. */
     public void forget(UUID playerId) {
-        receiverWaypoints.remove(playerId);
-        receiverWaypoints.values().forEach(state -> {
-            state.lastSeen.remove(playerId);
-            state.shown.remove(playerId);
-        });
+        lastSeen.remove(playerId);
+        lastSeen.values().forEach(waypoints -> waypoints.remove(playerId));
     }
 
     /** Clear all packet and trust state during plugin shutdown. */
     public void clear() {
         trustCache.clear();
-        receiverWaypoints.clear();
+        lastSeen.clear();
     }
 
     /**
-     * Remember each player waypoint before deciding whether the viewer may see it.
+     * Remember each player waypoint, then send it as TRACK if the viewer may see
+     * it and as UNTRACK if not.
      * PacketEvents invokes this from its packet-send pipeline; this method only
      * reads the immutable trust snapshot and never performs database access.
      */
@@ -128,91 +149,65 @@ public final class PlayerLocatorPacketHandler {
             return;
         }
 
-        ReceiverWaypoints state = stateFor(receiverId);
+        Map<UUID, TrackedWaypoint> waypoints = lastSeen.computeIfAbsent(receiverId, ignored -> new ConcurrentHashMap<>());
         if (wrapper.getOperation() == Operation.UNTRACK) {
-            state.lastSeen.remove(targetId);
-            state.shown.remove(targetId);
+            waypoints.remove(targetId);
             return;
         }
 
-        // Retain the original packet so a later trust grant can restore the waypoint.
-        state.lastSeen.put(targetId, wrapper.getWaypoint());
-        // A UUID missing from the snapshot passes through but is still remembered:
-        // it is either a non-player
-        // waypoint or a joining player, whose dot has to be taken back once they are known.
-        if (trustCache.isOnline(targetId) && !trustCache.canSee(receiverId, targetId)) {
-            state.shown.remove(targetId);
-            wrapper.setOperation(Operation.UNTRACK);
-            event.markForReEncode(true);
-            return;
-        }
-
-        state.shown.add(targetId);
+        // Remember first, read trust second: if trust changes in between, the
+        // refresh finds this entry and corrects what we are about to send.
+        waypoints.put(targetId, wrapper.getWaypoint());
+        // A UUID missing from the snapshot counts as visible: it is either a
+        // non-player waypoint or a joining player, whose dot is taken back once
+        // they are known.
+        boolean hidden = trustCache.isOnline(targetId) && !trustCache.canSee(receiverId, targetId);
+        // An allowed UPDATE becomes TRACK too: the client silently ignores an
+        // UPDATE for a dot we removed earlier, while TRACK brings it back.
+        wrapper.setOperation(hidden ? Operation.UNTRACK : Operation.TRACK);
+        event.markForReEncode(true);
     }
 
     /**
-     * Make the client's visible dots match the latest trust snapshot.
-     * Only send a packet when the desired visibility differs from our client-state mirror.
+     * Apply the latest trust snapshot to every remembered waypoint.
+     * All of them are resent, changed or not: repeating TRACK or UNTRACK is
+     * harmless, and refreshes happen only on join, quit and trust change.
      */
     private void synchronizeWaypoints() {
-        for (Map.Entry<UUID, ReceiverWaypoints> entry : receiverWaypoints.entrySet()) {
-            UUID receiverId = entry.getKey();
+        for (Map.Entry<UUID, Map<UUID, TrackedWaypoint>> viewer : lastSeen.entrySet()) {
+            UUID receiverId = viewer.getKey();
             Player receiver = Bukkit.getPlayer(receiverId);
             if (receiver == null) {
-                receiverWaypoints.remove(receiverId);
+                lastSeen.remove(receiverId);
                 continue;
             }
 
-            ReceiverWaypoints state = entry.getValue();
-            for (Map.Entry<UUID, TrackedWaypoint> waypoint : state.lastSeen.entrySet()) {
+            Map<UUID, TrackedWaypoint> waypoints = viewer.getValue();
+            for (Map.Entry<UUID, TrackedWaypoint> waypoint : waypoints.entrySet()) {
                 UUID targetId = waypoint.getKey();
+                // A player who left, or a non-player waypoint, which we never hide.
                 if (!trustCache.isOnline(targetId)) {
-                    state.lastSeen.remove(targetId);
-                    state.shown.remove(targetId);
+                    waypoints.remove(targetId);
                     continue;
                 }
 
-                boolean shouldShow = trustCache.canSee(receiverId, targetId);
-                boolean isShown = state.shown.contains(targetId);
-                if (shouldShow == isShown) {
-                    continue;
-                }
-
-                Operation operation = shouldShow ? Operation.TRACK : Operation.UNTRACK;
-                // Silently: a normal send re-enters onPacketSend, where our own UNTRACK would erase lastSeen.
+                Operation operation = trustCache.canSee(receiverId, targetId) ? Operation.TRACK : Operation.UNTRACK;
+                // Silently: a normal send re-enters onPacketSend, where our own
+                // UNTRACK would erase the entry.
                 PacketEvents.getAPI().getPlayerManager().sendPacketSilently(
                         receiver,
                         new WrapperPlayServerWaypoint(operation, waypoint.getValue()));
-
-                if (shouldShow) {
-                    state.shown.add(targetId);
-                } else {
-                    state.shown.remove(targetId);
-                }
             }
         }
     }
 
-    /** Build the minimal waypoint payload required to clear a stale client-side dot. */
+    /**
+     * Build the minimal waypoint payload required to clear a stale client-side dot.
+     */
     private TrackedWaypoint syntheticWaypoint(UUID targetId) {
         return new TrackedWaypoint(
                 Either.createLeft(targetId),
                 new WaypointIcon(WaypointIcon.ICON_STYLE_DEFAULT, Color.WHITE),
                 EmptyWaypointInfo.EMPTY);
-    }
-
-    /** Return the mutable waypoint state for a viewer, creating it on first use. */
-    private ReceiverWaypoints stateFor(UUID receiverId) {
-        return receiverWaypoints.computeIfAbsent(receiverId, ignored -> new ReceiverWaypoints());
-    }
-
-    /**
-     * Server's latest waypoint data and our mirror of what the viewer currently sees.
-     * Both collections are concurrent because packet callbacks and Bukkit refreshes
-     * can update this state from different threads.
-     */
-    private static final class ReceiverWaypoints {
-        private final Map<UUID, TrackedWaypoint> lastSeen = new ConcurrentHashMap<>();
-        private final Set<UUID> shown = ConcurrentHashMap.newKeySet();
     }
 }
