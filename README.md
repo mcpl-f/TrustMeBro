@@ -3,19 +3,11 @@
 
 Decentralized anti-grief self regulation
 
-# TODO
-- escalation strategies
-  - admin ban review
-  - restrictions (adv mode)
-  - auto ban based on x reports
-
-- message transport
-  - html/mardown outputs
-    - discord
-    - telegram
-
+# What is it
 
 A Minecraft plugin that asks: *do you trust this person with your stuff?*
+
+- and as a bonus it also hides new 1.21 player locator bar waypoints from people you don't yet explicityly trust
 
 Someone digs your base, places blocks on your build, or rummages through your chests. The plugin notices (via CoreProtect), tells the people tied to that place — usually in Telegram — and lets **them** choose:
 
@@ -103,3 +95,15 @@ lp group default permission set trusts.command.trust true
 lp group default permission set trusts.command.report true
 lp group admin permission set trusts.region.create true
 ```
+
+# TODO
+- Escalation strategies
+  - admin ban review
+  - restrictions (adv mode)
+  - auto ban based on x reports
+
+- Message transport
+  - html/mardown outputs
+    - discord
+    - telegram
+
