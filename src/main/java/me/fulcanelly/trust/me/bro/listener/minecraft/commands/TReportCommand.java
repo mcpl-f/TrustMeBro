@@ -8,7 +8,7 @@ import me.fulcanelly.trust.me.bro.service.util.MinecraftPlayers;
 import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
-import org.bukkit.command.CommandSender;
+import org.bukkit.command.CommandSender; 
 import org.bukkit.entity.Player;
 
 /**
@@ -22,7 +22,7 @@ public final class TReportCommand implements CommandExecutor {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        var messages = context.getMessages();
+        var messages = context.getMessages().forRecipient(sender);
 
         if (!(sender instanceof Player player)) {
             reply(sender, ChatColor.GRAY, messages.format("command.report.players-only"));

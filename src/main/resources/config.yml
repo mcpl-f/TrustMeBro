@@ -1,3 +1,5 @@
+# Minecraft players get their client language (en, ru).
+# default-locale: used for other client languages, the console and Telegram.
 default-locale: ru
 
 detection:

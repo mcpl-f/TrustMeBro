@@ -66,7 +66,9 @@ public class TrustDecisionService {
         context.getPlugin().getServer().getScheduler().runTask(context.getPlugin(), () -> {
             Player target = MinecraftPlayers.getOnlineExact(context.getPlugin().getServer(), targetPlayer);
             if (target != null) {
-                target.sendMessage(context.getMessages().format(messageKey, "owner", ownerPlayer));
+                target.sendMessage(context.getMessages()
+                        .forRecipient(target)
+                        .format(messageKey, "owner", ownerPlayer));
             }
         });
     }
