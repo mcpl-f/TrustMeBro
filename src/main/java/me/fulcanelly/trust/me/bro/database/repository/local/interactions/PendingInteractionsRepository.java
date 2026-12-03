@@ -53,22 +53,31 @@ public final class PendingInteractionsRepository {
 
     public Optional<InteractionCount> findTopPendingInteractionForOwner(String ownerPlayer, String strategy)
             throws SQLException {
-        return findTopPendingInteractionsForOwner(ownerPlayer, strategy, 1).stream().findFirst();
-    }
-
-    public List<InteractionCount> findTopPendingInteractionsForOwner(
-            String ownerPlayer,
-            String strategy,
-            int limit) throws SQLException {
-        if (limit <= 0) {
-            return List.of();
-        }
         boolean biggest = "biggest".equalsIgnoreCase(strategy);
         return database.withHandle(handle -> handle.createQuery(
                 SqlResources.load("interactions/pending/find-top-for-owner"))
                 .bind("owner", ownerPlayer)
                 .bind("biggest", biggest)
-                .bind("limit", limit)
+                .map(INTERACTION_COUNT_MAPPER)
+                .findOne());
+    }
+
+    /**
+     * All pending rows of one interactor, so that a warning never mixes players: the interactor of
+     * {@link #findTopPendingInteractionForOwner}, whose row comes first. Empty if nothing is pending.
+     */
+    public List<InteractionCount> findPendingOfTopInteractor(String ownerPlayer, String strategy)
+            throws SQLException {
+        Optional<InteractionCount> top = findTopPendingInteractionForOwner(ownerPlayer, strategy);
+        if (top.isEmpty()) {
+            return List.of();
+        }
+        boolean biggest = "biggest".equalsIgnoreCase(strategy);
+        return database.withHandle(handle -> handle.createQuery(
+                SqlResources.load("interactions/pending/find-for-owner-and-interactor"))
+                .bind("owner", ownerPlayer)
+                .bind("interactor", top.get().getInteractorPlayer())
+                .bind("biggest", biggest)
                 .map(INTERACTION_COUNT_MAPPER)
                 .list());
     }

@@ -25,6 +25,9 @@ import me.fulcanelly.trust.me.bro.service.util.LocalizationService;
 /**
  * Builds the in-game join warning with clickable Trust / Report actions.
  *
+ * One warning is about one interactor: up to two of their cases (a case is one
+ * pending row, usually one activity area), then a single decision about that player.
+ *
  * Mirrors the Telegram warning layout from the owner's point of view:
  * one interactor, region headers, count lines, then question + buttons.
  *
@@ -39,6 +42,10 @@ import me.fulcanelly.trust.me.bro.service.util.LocalizationService;
  * - x placed blocks
  * - x container interactions
  *
+ * (second case: region + counts again, if there is one)
+ *
+ * ... ещё случаев с этим игроком: N (only if some are not shown)
+ *
  * Доверяете этому игроку?
  * [Доверять] [Пожаловаться]
  *
@@ -49,31 +56,18 @@ import me.fulcanelly.trust.me.bro.service.util.LocalizationService;
 @RequiredArgsConstructor
 public final class MinecraftWarningMessageBuilder {
 
+    private static final int MAX_SHOWN_CASES = 2;
+
     private final LocalizationService messages;
     private final CoreProtectReadRepository coreProtect;
     private final RegionsRepository regions;
 
-    public BaseComponent[] build(List<InteractionCount> counts, String remainingInteractions, int mergeDistance) {
-        List<BaseComponent> parts = new ArrayList<>();
-        for (InteractionCount count : counts) {
-            if (!parts.isEmpty()) {
-                parts.add(newline());
-            }
-            for (BaseComponent component : build(count, mergeDistance)) {
-                parts.add(component);
-            }
-        }
-        if (!remainingInteractions.isEmpty()) {
-            appendLine(
-                    parts,
-                    ChatColor.GRAY,
-                    messages.format("minecraft.warning.more-interactions", "count", remainingInteractions));
-        }
-        return parts.toArray(new BaseComponent[0]);
-    }
-
-    public BaseComponent[] build(InteractionCount count, int mergeDistance) {
-        String interactorPlayer = count.getInteractorPlayer();
+    /**
+     * @param cases pending rows of a single interactor, most relevant first, not empty;
+     *              rows past {@value #MAX_SHOWN_CASES} are only counted
+     */
+    public BaseComponent[] build(List<InteractionCount> cases, int mergeDistance) {
+        String interactorPlayer = cases.get(0).getInteractorPlayer();
         List<BaseComponent> parts = new ArrayList<>();
 
         // Игрок Steve взаимодействовал с блоками, связанными с вами
@@ -84,32 +78,22 @@ public final class MinecraftWarningMessageBuilder {
                 messages.format("minecraft.warning.header", "interactor", interactorPlayer));
         parts.add(newline());
 
-        // > регион «Spawn»
-        //     в Обычный мир x: 100, z: -20
-        //       ± 50
-        // (or region.at without name)
-        if (count.hasActivityBox()) {
-            appendPlainLines(
-                    parts,
-                    ChatColor.WHITE,
-                    formatBox(
-                            MessageBox.fromInteraction(count),
-                            loadNamedRegions(),
-                            mergeDistance));
+        List<NamedRegion> namedRegions = loadNamedRegions();
+        int shownCount = Math.min(MAX_SHOWN_CASES, cases.size());
+        for (InteractionCount shown : cases.subList(0, shownCount)) {
+            appendCase(parts, shown, namedRegions, mergeDistance);
         }
 
-        // TODO: material breakdown for this row (InteractionMaterialCountsRepository.sumByInteractionCountIds)
-        // - 3 сломано
-        // - 1 поставлено
-        // - 2 действий с контейнерами
+        // ... ещё случаев с этим игроком: 3
         // <blank>
-        appendCountLine(parts, count.getCountBreakBlocks(), messages.format("count.removed"));
-        appendCountLine(parts, count.getCountPlacedBlocks(), messages.format("count.placed"));
-        appendCountLine(
-                parts,
-                count.getCountInteractContainers(),
-                messages.format("count.container-interactions"));
-        parts.add(newline());
+        int hiddenCount = cases.size() - shownCount;
+        if (hiddenCount > 0) {
+            appendLine(
+                    parts,
+                    ChatColor.GRAY,
+                    messages.format("minecraft.warning.more-interactions", "count", hiddenCount));
+            parts.add(newline());
+        }
 
         // Доверяете этому игроку?
         // <blank>
@@ -140,6 +124,38 @@ public final class MinecraftWarningMessageBuilder {
                 messages.format("minecraft.warning.hint", "interactor", interactorPlayer));
 
         return parts.toArray(new BaseComponent[0]);
+    }
+
+    /** Where it happened and what was done there, followed by a blank line. */
+    private void appendCase(
+            List<BaseComponent> parts,
+            InteractionCount interaction,
+            List<NamedRegion> namedRegions,
+            int mergeDistance //
+    ) {
+        // > регион «Spawn»
+        //     в Обычный мир x: 100, z: -20
+        //       ± 50
+        // (or region.at without name)
+        if (interaction.hasActivityBox()) {
+            appendPlainLines(
+                    parts,
+                    ChatColor.WHITE,
+                    formatBox(MessageBox.fromInteraction(interaction), namedRegions, mergeDistance));
+        }
+
+        // TODO: material breakdown for this row (InteractionMaterialCountsRepository.sumByInteractionCountIds)
+        // - 3 сломано
+        // - 1 поставлено
+        // - 2 действий с контейнерами
+        // <blank>
+        appendCountLine(parts, interaction.getCountBreakBlocks(), messages.format("count.removed"));
+        appendCountLine(parts, interaction.getCountPlacedBlocks(), messages.format("count.placed"));
+        appendCountLine(
+                parts,
+                interaction.getCountInteractContainers(),
+                messages.format("count.container-interactions"));
+        parts.add(newline());
     }
 
     private void appendCountLine(List<BaseComponent> parts, int value, String label) {
