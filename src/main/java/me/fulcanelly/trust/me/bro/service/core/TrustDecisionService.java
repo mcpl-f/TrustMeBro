@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import org.bukkit.entity.Player;
 
 import me.fulcanelly.trust.me.bro.bootstrap.AppContext;
+import me.fulcanelly.trust.me.bro.database.repository.model.Platform;
 import me.fulcanelly.trust.me.bro.service.util.MinecraftPlayers;
 
 /**
@@ -24,7 +25,12 @@ public class TrustDecisionService {
 
     private final AppContext context;
 
-    public Outcome trust(String ownerPlayer, String interactorPlayer, Long telegramUserId) throws SQLException {
+    public Outcome trust(
+            String ownerPlayer,
+            String interactorPlayer,
+            Platform platform,
+            Long platformUserId
+    ) throws SQLException {
         var trustRepository = context.getRepositories().getTrust();
         var reportRepository = context.getRepositories().getReports();
 
@@ -35,7 +41,7 @@ public class TrustDecisionService {
             notifyTarget(ownerPlayer, interactorPlayer, "feedback.trusted");
             return Outcome.ALREADY_TRUSTED;
         }
-        trustRepository.trust(ownerPlayer, interactorPlayer, telegramUserId);
+        trustRepository.trust(ownerPlayer, interactorPlayer, platform, platformUserId);
         if (context.getPlayerLocator() != null) {
             context.getPlayerLocator().scheduleRefresh();
         }
@@ -43,7 +49,12 @@ public class TrustDecisionService {
         return Outcome.TRUSTED;
     }
 
-    public Outcome report(String ownerPlayer, String interactorPlayer, Long telegramUserId) throws SQLException {
+    public Outcome report(
+            String ownerPlayer,
+            String interactorPlayer,
+            Platform platform,
+            Long platformUserId
+    ) throws SQLException {
         var trustRepository = context.getRepositories().getTrust();
         var reportRepository = context.getRepositories().getReports();
 
@@ -57,7 +68,7 @@ public class TrustDecisionService {
             notifyTarget(ownerPlayer, interactorPlayer, "feedback.reported");
             return Outcome.ALREADY_REPORTED;
         }
-        reportRepository.report(ownerPlayer, telegramUserId, interactorPlayer, ownerPlayer);
+        reportRepository.report(ownerPlayer, platform, platformUserId, interactorPlayer, ownerPlayer);
         notifyTarget(ownerPlayer, interactorPlayer, "feedback.reported");
         return Outcome.REPORTED;
     }
