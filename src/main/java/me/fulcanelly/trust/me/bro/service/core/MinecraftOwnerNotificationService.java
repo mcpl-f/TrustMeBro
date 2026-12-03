@@ -1,7 +1,7 @@
 package me.fulcanelly.trust.me.bro.service.core;
 
 import java.sql.SQLException;
-import java.util.Optional;
+import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
 import org.bukkit.entity.Player;
@@ -14,6 +14,7 @@ import net.md_5.bungee.api.chat.BaseComponent;
 
 /**
  * Shows the owner the next pending in-game warning (join + after /ttrust|/treport).
+ * One warning is about one interactor; the next player comes up once the owner decides on this one.
  */
 public final class MinecraftOwnerNotificationService {
 
@@ -59,16 +60,16 @@ public final class MinecraftOwnerNotificationService {
                 plugin.getConfig().getInt("detection.split-by-regions.merge-distance", 500));
 
         try {
-            Optional<InteractionCount> pending = context.getRepositories()
+            List<InteractionCount> cases = context.getRepositories()
                     .getPendingInteractions()
-                    .findTopPendingInteractionForOwner(player.getName(), strategy);
-            if (pending.isEmpty()) {
+                    .findPendingOfTopInteractor(player.getName(), strategy);
+            if (cases.isEmpty()) {
                 context.getLogger().info("No pending interaction found for owner: " + player.getName());
                 return;
             }
 
             context.getLogger().info("Found pending interaction for owner: " + player.getName());
-            BaseComponent[] message = messageBuilder.build(pending.get(), mergeDistance);
+            BaseComponent[] message = messageBuilder.build(cases, mergeDistance);
             plugin.getServer().getScheduler().runTask(plugin, () -> sendWarning(player, message));
         } catch (SQLException e) {
             context.getLogger().warning("Trust owner notification failed: " + e.getMessage());

@@ -62,6 +62,26 @@ public final class PendingInteractionsRepository {
                 .findOne());
     }
 
+    /**
+     * All pending rows of one interactor, so that a warning never mixes players: the interactor of
+     * {@link #findTopPendingInteractionForOwner}, whose row comes first. Empty if nothing is pending.
+     */
+    public List<InteractionCount> findPendingOfTopInteractor(String ownerPlayer, String strategy)
+            throws SQLException {
+        Optional<InteractionCount> top = findTopPendingInteractionForOwner(ownerPlayer, strategy);
+        if (top.isEmpty()) {
+            return List.of();
+        }
+        boolean biggest = "biggest".equalsIgnoreCase(strategy);
+        return database.withHandle(handle -> handle.createQuery(
+                SqlResources.load("interactions/pending/find-for-owner-and-interactor"))
+                .bind("owner", ownerPlayer)
+                .bind("interactor", top.get().getInteractorPlayer())
+                .bind("biggest", biggest)
+                .map(INTERACTION_COUNT_MAPPER)
+                .list());
+    }
+
     public void markSkippedByIds(List<Long> ids, String skipReason) throws SQLException {
         if (ids.isEmpty()) {
             return;
