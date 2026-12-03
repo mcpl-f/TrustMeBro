@@ -11,6 +11,7 @@ import me.fulcanelly.trust.me.bro.bootstrap.AppContext;
 import me.fulcanelly.trust.me.bro.config.MinInteractionThresholds;
 import me.fulcanelly.trust.me.bro.database.repository.model.InteractionCount;
 import me.fulcanelly.trust.me.bro.database.repository.model.MaterialTotal;
+import me.fulcanelly.trust.me.bro.database.repository.model.Platform;
 import me.fulcanelly.trust.me.bro.service.NotificationSkipReason;
 import me.fulcanelly.trust.me.bro.service.text.TelegramWarningMessageBuilder;
 
@@ -127,7 +128,7 @@ public final class NotificationService implements Runnable {
                         messageText,
                         messageBuilder.buildKeyboard(interactor));
 
-        long notificationId = notifications.insertTelegram(interactor, chatId, message.getMsgId());
+        long notificationId = notifications.insert(Platform.TG, interactor, chatId, message.getMsgId());
         pendingInteractions.attachNotificationByIds(interCountIds, notificationId);
         return Optional.empty();
     }
