@@ -6,30 +6,24 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import org.bukkit.entity.Player;
 
+import lombok.RequiredArgsConstructor;
 import me.fulcanelly.trust.me.bro.bootstrap.AppContext;
 import me.fulcanelly.trust.me.bro.database.repository.model.InteractionCount;
 import me.fulcanelly.trust.me.bro.service.text.MinecraftWarningMessageBuilder;
+import me.fulcanelly.trust.me.bro.service.util.LocalizationService;
 
 import net.md_5.bungee.api.chat.BaseComponent;
 
 /**
  * Shows the owner the next pending in-game warning (join + after /ttrust|/treport).
  */
+@RequiredArgsConstructor
 public final class MinecraftOwnerNotificationService {
 
     private static final long DELAY_MIN_TICKS = 20L;
     private static final long DELAY_MAX_TICKS = 40L;
 
     private final AppContext context;
-    private final MinecraftWarningMessageBuilder messageBuilder;
-
-    public MinecraftOwnerNotificationService(AppContext context) {
-        this.context = context;
-        this.messageBuilder = new MinecraftWarningMessageBuilder(
-                context.getMessages(),
-                context.getCoreProtect(),
-                context.getRepositories().getRegions());
-    }
 
     /** Join path: wait 1–2s, then fetch and send on the main thread. */
     public void scheduleNotify(Player player) {
@@ -42,12 +36,14 @@ public final class MinecraftOwnerNotificationService {
 
     /** Immediate path: no delay (instant notify / after /ttrust|/treport). */
     public void notifyNow(Player player) {
+        // resolved before going async: the client language is live Bukkit player state
+        LocalizationService messages = context.getMessages().forRecipient(player);
         context.getPlugin().getServer().getScheduler().runTaskAsynchronously(
                 context.getPlugin(),
-                () -> fetchAndNotify(player));
+                () -> fetchAndNotify(player, messages));
     }
 
-    private void fetchAndNotify(Player player) {
+    private void fetchAndNotify(Player player, LocalizationService messages) {
         if (!player.isOnline()) {
             return;
         }
@@ -68,6 +64,10 @@ public final class MinecraftOwnerNotificationService {
             }
 
             context.getLogger().info("Found pending interaction for owner: " + player.getName());
+            var messageBuilder = new MinecraftWarningMessageBuilder(
+                    messages,
+                    context.getCoreProtect(),
+                    context.getRepositories().getRegions());
             BaseComponent[] message = messageBuilder.build(pending.get(), mergeDistance);
             plugin.getServer().getScheduler().runTask(plugin, () -> sendWarning(player, message));
         } catch (SQLException e) {

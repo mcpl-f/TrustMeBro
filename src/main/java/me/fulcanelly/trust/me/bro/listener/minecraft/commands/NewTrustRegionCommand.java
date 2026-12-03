@@ -22,7 +22,7 @@ public final class NewTrustRegionCommand implements CommandExecutor {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        var messages = context.getMessages();
+        var messages = context.getMessages().forRecipient(sender);
 
         if (!(sender instanceof Player player)) {
             sender.sendMessage(messages.format("command.new-trust-region.players-only"));

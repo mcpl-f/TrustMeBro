@@ -22,7 +22,7 @@ public final class TTrustCommand implements CommandExecutor {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        var messages = context.getMessages();
+        var messages = context.getMessages().forRecipient(sender);
 
         if (!(sender instanceof Player player)) {
             reply(sender, ChatColor.GRAY, messages.format("command.trust.players-only"));
