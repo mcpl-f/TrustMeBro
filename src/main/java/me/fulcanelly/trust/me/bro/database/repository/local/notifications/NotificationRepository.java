@@ -19,7 +19,7 @@ public final class NotificationRepository {
             Long platformMessageId
     ) throws SQLException {
         return database.withHandle(handle -> handle.createQuery(SqlResources.load("notifications/insert"))
-                .bind("platform", platform.name())
+                .bind("platform", platform.databaseValue())
                 .bind("interactor", interactorPlayer)
                 .bind("chatId", platformChatId)
                 .bind("messageId", platformMessageId)
