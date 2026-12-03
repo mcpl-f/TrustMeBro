@@ -6,6 +6,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import me.fulcanelly.trust.me.bro.database.SqlResources;
 import me.fulcanelly.trust.me.bro.database.SqliteJdbi;
+import me.fulcanelly.trust.me.bro.database.repository.model.Platform;
 
 @RequiredArgsConstructor
 public final class ReportRepository {
@@ -22,11 +23,17 @@ public final class ReportRepository {
                 .isPresent());
     }
 
-    public void report(String reporterPlayer, Long reporterTelegramUserId, String interactorPlayer, String ownerPlayer)
-            throws SQLException {
+    public void report(
+            String reporterPlayer,
+            Platform platform,
+            Long platformUserId,
+            String interactorPlayer,
+            String ownerPlayer
+    ) throws SQLException {
         database.withHandle(handle -> handle.createUpdate(SqlResources.load("reports/insert"))
                 .bind("reporter", reporterPlayer)
-                .bind("telegramUserId", reporterTelegramUserId)
+                .bind("platform", platform.name())
+                .bind("platformUserId", platformUserId)
                 .bind("interactor", interactorPlayer)
                 .bind("owner", ownerPlayer)
                 .bind("createdAt", System.currentTimeMillis())
