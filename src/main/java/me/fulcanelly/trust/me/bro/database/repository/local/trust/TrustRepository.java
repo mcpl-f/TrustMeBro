@@ -33,7 +33,7 @@ public final class TrustRepository {
                 .bind("owner", ownerPlayer)
                 .bind("trusted", trustedPlayer)
                 .bind("createdAt", System.currentTimeMillis())
-                .bind("platform", platform.name())
+                .bind("platform", platform.databaseValue())
                 .bind("platformUserId", platformUserId)
                 .execute());
     }
