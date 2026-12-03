@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 
 import me.fulcanelly.trust.me.bro.database.MigrationRunner;
 import me.fulcanelly.trust.me.bro.database.SqliteJdbi;
-import me.fulcanelly.trust.me.bro.database.repository.model.Platform;
 import me.fulcanelly.trust.me.bro.database.repository.local.interactions.InteractionStatsRepository;
 import me.fulcanelly.trust.me.bro.database.repository.local.interactions.InteractionWriteRepository;
 import me.fulcanelly.trust.me.bro.database.repository.local.reports.ReportRepository;
@@ -67,11 +66,11 @@ public class ProfileCountsTest {
         interactionWrites.increment("Dave", "Alice", SuspiciousActionType.BREAK_BLOCK);
         interactionWrites.increment("Eve", "Alice", SuspiciousActionType.BREAK_BLOCK);
 
-        trust.trust("Alice", "Carol", Platform.MINECRAFT, null);
-        reports.report("Alice", Platform.MINECRAFT, null, "Dave", "Alice");
-        trust.trust("Frank", "Alice", Platform.MINECRAFT, null);
-        reports.report("Gina", Platform.MINECRAFT, null, "Alice", "Gina");
-        reports.report("Hank", Platform.MINECRAFT, null, "Alice", "Hank");
+        trust.trust("Alice", "Carol", null);
+        reports.report("Alice", null, "Dave", "Alice");
+        trust.trust("Frank", "Alice", null);
+        reports.report("Gina", null, "Alice", "Gina");
+        reports.report("Hank", null, "Alice", "Hank");
 
         assertEquals(1, trust.countTrusted("Alice"));
         assertEquals(1, reports.countReportedByOwner("Alice"));
@@ -102,12 +101,12 @@ public class ProfileCountsTest {
         interactionWrites.increment("Carol", "Alice", SuspiciousActionType.BREAK_BLOCK);
         interactionWrites.increment("Dave", "Alice", SuspiciousActionType.BREAK_BLOCK);
 
-        trust.trust("Alice", "Carol", Platform.MINECRAFT, null);
-        trust.trust("Alice", "Dan", Platform.MINECRAFT, null);
-        reports.report("Alice", Platform.MINECRAFT, null, "Dave", "Alice");
-        trust.trust("Frank", "Alice", Platform.MINECRAFT, null);
-        reports.report("Gina", Platform.MINECRAFT, null, "Alice", "Gina");
-        reports.report("Hank", Platform.MINECRAFT, null, "Alice", "Hank");
+        trust.trust("Alice", "Carol", null);
+        trust.trust("Alice", "Dan", null);
+        reports.report("Alice", null, "Dave", "Alice");
+        trust.trust("Frank", "Alice", null);
+        reports.report("Gina", null, "Alice", "Gina");
+        reports.report("Hank", null, "Alice", "Hank");
         try (var statement = connection.createStatement()) {
             statement.executeUpdate("""
                     UPDATE interaction_counts
@@ -138,14 +137,14 @@ public class ProfileCountsTest {
      */
     @Test
     void profileListsShowNewestRowsFirst() throws Exception {
-        trust.trust("Alice", "OldTrusted", Platform.MINECRAFT, null);
-        trust.trust("Alice", "NewTrusted", Platform.MINECRAFT, null);
-        trust.trust("OldTruster", "Alice", Platform.MINECRAFT, null);
-        trust.trust("NewTruster", "Alice", Platform.MINECRAFT, null);
-        reports.report("Alice", Platform.MINECRAFT, null, "OldReported", "Alice");
-        reports.report("Alice", Platform.MINECRAFT, null, "NewReported", "Alice");
-        reports.report("OldReporter", Platform.MINECRAFT, null, "Alice", "OldReporter");
-        reports.report("NewReporter", Platform.MINECRAFT, null, "Alice", "NewReporter");
+        trust.trust("Alice", "OldTrusted", null);
+        trust.trust("Alice", "NewTrusted", null);
+        trust.trust("OldTruster", "Alice", null);
+        trust.trust("NewTruster", "Alice", null);
+        reports.report("Alice", null, "OldReported", "Alice");
+        reports.report("Alice", null, "NewReported", "Alice");
+        reports.report("OldReporter", null, "Alice", "OldReporter");
+        reports.report("NewReporter", null, "Alice", "NewReporter");
         interactionWrites.increment("OldPending", "Alice", SuspiciousActionType.BREAK_BLOCK);
         interactionWrites.increment("NewPending", "Alice", SuspiciousActionType.BREAK_BLOCK);
 
