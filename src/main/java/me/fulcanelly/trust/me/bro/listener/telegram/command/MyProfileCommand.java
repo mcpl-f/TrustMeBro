@@ -12,10 +12,10 @@ import com.google.common.eventbus.Subscribe;
 import lombok.RequiredArgsConstructor;
 import me.fulcanelly.tgbridge.tapi.events.CommandEvent;
 import me.fulcanelly.trust.me.bro.bootstrap.AppContext;
-import me.fulcanelly.trust.me.bro.listener.telegram.callback.ProfileCallbackHandler;
-import me.fulcanelly.trust.me.bro.listener.telegram.callback.ProfileCallbackHandler.Section;
 import me.fulcanelly.trust.me.bro.listener.telegram.callback.TrustCallbackHandler;
-import me.fulcanelly.trust.me.bro.service.util.MinecraftPlayers;
+import me.fulcanelly.trust.me.bro.service.core.ProfileScreens;
+import me.fulcanelly.trust.me.bro.service.core.ProfileScreens.Section;
+import me.fulcanelly.trust.me.bro.service.text.ProfileMessageBuilder;
 
 /**
  * /rep [name] — reputation, decisions and pending interactions of the named
@@ -27,14 +27,9 @@ public final class MyProfileCommand {
 
     private static final Pattern COMMAND = Pattern.compile("^/rep(?:@\\S+)?(?:\\s+(\\S+))?(?:\\s.*)?$");
 
-    /**
-     * Java names are up to 16 characters, Floodgate adds a leading dot. ASCII only and
-     * short: the name travels in the button's callback data, which Telegram caps at 64 bytes.
-     */
-    private static final Pattern PLAYER_NAME = Pattern.compile("[A-Za-z0-9_.]{1,37}");
-
     private final AppContext context;
-    private final ProfileCallbackHandler profileScreens;
+    private final ProfileScreens screens;
+    private final ProfileMessageBuilder builder;
 
     @Subscribe
     public void onCommand(CommandEvent event) {
@@ -61,14 +56,14 @@ public final class MyProfileCommand {
                 return;
             }
             profilePlayer = linkedPlayer.get();
-        } else if (!PLAYER_NAME.matcher(profilePlayer).matches()) {
+        } else if (!ProfileScreens.isValidName(profilePlayer)) {
             event.getMessage().reply(context.getMessages().format("telegram.command.myprofile.bad-name"));
             return;
         }
 
         try {
             // A linked player exists for sure; a typed name may be a typo.
-            if (nameGiven && !hasProfileData(profilePlayer) && !isKnownToServer(profilePlayer)) {
+            if (nameGiven && screens.isUnknownPlayer(profilePlayer)) {
                 event.getMessage().reply(context.getMessages().format(
                         "telegram.command.myprofile.unknown-player",
                         "player", escape(profilePlayer)));
@@ -78,30 +73,12 @@ public final class MyProfileCommand {
             // Plain send (not reply) so the buttons below can edit this message later.
             context.getBridge().getBot().sendMessage(
                     event.getMessage().getChat().getId(),
-                    profileScreens.buildText(profilePlayer, Section.MAIN),
-                    profileScreens.buildKeyboard(
-                            profilePlayer, Section.MAIN, ProfileCallbackHandler.FIRST_PAGE, telegramUserId));
+                    screens.buildText(profilePlayer, Section.MAIN),
+                    builder.keyboard(screens.buildKeyboard(
+                            profilePlayer, Section.MAIN, ProfileScreens.FIRST_PAGE, telegramUserId)));
         } catch (SQLException e) {
             context.getLogger().warning("/rep failed: " + e.getMessage());
             event.getMessage().reply(context.getMessages().format("telegram.command.myprofile.failed"));
         }
-    }
-
-    /** Whether the profile would show anything but zeros. */
-    private boolean hasProfileData(String player) throws SQLException {
-        var trust = context.getRepositories().getTrust();
-        var reports = context.getRepositories().getReports();
-        var interactionStats = context.getRepositories().getInteractionStats();
-
-        return trust.countTrusters(player) > 0
-                || trust.countTrusted(player) > 0
-                || reports.countReporters(player) > 0
-                || reports.countReportedByOwner(player) > 0
-                || interactionStats.countUndecidedInteractors(player) > 0;
-    }
-
-    /** Asked only when the database has nothing: it may block on the server's name cache. */
-    private boolean isKnownToServer(String player) {
-        return MinecraftPlayers.isKnownPlayer(context.getPlugin().getServer(), player);
     }
 }

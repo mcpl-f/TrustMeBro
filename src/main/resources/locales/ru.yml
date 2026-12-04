@@ -69,6 +69,11 @@ telegram:
       empty: "- (пусто)"
       failed: "Не удалось загрузить статистику."
 
+discord:
+  command:
+    myprofile:
+      not-linked: "Discord не привязан к Minecraft. Привяжите аккаунт командой /discord link в игре или укажите ник: /rep Steve"
+
 minecraft:
   warning:
     header: "Игрок {interactor} взаимодействовал с блоками, связанными с вами"

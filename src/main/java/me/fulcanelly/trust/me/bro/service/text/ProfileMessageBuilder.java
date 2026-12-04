@@ -13,16 +13,19 @@ import lombok.Value;
 import me.fulcanelly.trust.me.bro.service.util.LocalizationService;
 
 /**
- * Strings and JSON of the /rep message: the text templates, Markdown escaping and
- * the inline keyboard.
+ * Strings of the /rep message (the text templates and Markdown escaping) and
+ * Telegram's JSON of its inline keyboard.
  *
- * It knows nothing about sections or the database. {@code ProfileCallbackHandler}
+ * It knows nothing about sections or the database. {@code ProfileScreens}
  * decides what to show and passes the numbers, titles and buttons in.
+ *
+ * Discord shows the same texts: it reads the backslash escapes of Telegram's
+ * Markdown the same way.
  */
 @RequiredArgsConstructor
 public final class ProfileMessageBuilder {
 
-    /** One inline keyboard button. */
+    /** One button under the message. */
     @Value
     public static class Button {
 
@@ -86,7 +89,11 @@ public final class ProfileMessageBuilder {
                 "towardsOther", towardsOther);
     }
 
-    /** @param rows buttons of each keyboard row, top to bottom */
+    /**
+     * Telegram's inline keyboard.
+     *
+     * @param rows buttons of each keyboard row, top to bottom
+     */
     @SuppressWarnings("unchecked")
     public String keyboard(List<List<Button>> rows) {
         JSONArray jsonRows = new JSONArray();
