@@ -14,8 +14,13 @@ import me.fulcanelly.trust.me.bro.bootstrap.register.TelegramListenerRegistrar;
 import me.fulcanelly.trust.me.bro.database.LocalDatabase;
 import me.fulcanelly.trust.me.bro.database.MigrationRunner;
 import me.fulcanelly.trust.me.bro.database.repository.coreprotect.CoreProtectReadRepository;
+import me.fulcanelly.trust.me.bro.hooks.discordsrv.DiscordHook;
+import me.fulcanelly.trust.me.bro.hooks.discordsrv.DiscordIntegration;
 import me.fulcanelly.trust.me.bro.hooks.packetevents.playerlocator.PlayerLocatorHook;
 import me.fulcanelly.trust.me.bro.hooks.packetevents.playerlocator.PlayerLocatorIntegration;
+import me.fulcanelly.trust.me.bro.listener.discord.DiscordProfileListener;
+import me.fulcanelly.trust.me.bro.service.core.ProfileScreens;
+import me.fulcanelly.trust.me.bro.service.text.ProfileMessageBuilder;
 
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -46,6 +51,7 @@ public final class TrustSysBootstrap {
 
         new MinecraftListenerRegistrar(app).register();
         List<Object> telegramListeners = new TelegramListenerRegistrar(app).register();
+        DiscordIntegration discord = discord(app);
         int notificationTaskId = new NotificationJobScheduler(app).start();
 
         return Optional.of(new TrustSysRuntime(
@@ -54,8 +60,41 @@ public final class TrustSysBootstrap {
                 bridge.getEventBus(),
                 telegramListeners,
                 notificationTaskId,
-                playerLocator));
+                playerLocator,
+                discord));
     }
+
+    private DiscordIntegration discord(AppContext app) {
+        Logger logger = plugin.getLogger();
+        if (!plugin.getServer().getPluginManager().isPluginEnabled("DiscordSRV")) {
+            logger.info("Discord /rep is off: DiscordSRV is not installed or not enabled.");
+            return null;
+        }
+
+        // DiscordSRV is a soft dependency; its missing classes fail only when this
+        // integration is loaded.
+        try {
+            ProfileScreens screens = new ProfileScreens(
+                    plugin.getServer(),
+                    app.getMessages(),
+                    app.getCallbackPayloads(),
+                    app.getRepositories(),
+                    new ProfileMessageBuilder(app.getMessages()),
+                    DiscordProfileListener.PAGE_SIZE,
+                    DiscordProfileListener.CALLBACK_DATA_LIMIT);
+            DiscordIntegration discord = new DiscordHook(new DiscordProfileListener(app, screens));
+            discord.register();
+            logger.info("Discord /rep is on.");
+            return discord;
+        } catch (LinkageError e) {
+            logger.warning("Discord /rep is off: incompatible DiscordSRV (" + e + ").");
+            return null;
+        }
+    }
+
+    // TODO: siims like both playerLocator and discord()
+    // shoulb be extracted to hooks package,
+    // and the integration should be registered in the hook itself, not here.
 
     private PlayerLocatorIntegration playerLocator(LocalRepositories repositories) {
         Logger logger = plugin.getLogger();
@@ -68,7 +107,8 @@ public final class TrustSysBootstrap {
             return null;
         }
 
-        // PacketEvents is a soft dependency; its missing classes fail only when this integration is loaded.
+        // PacketEvents is a soft dependency; its missing classes fail only when this
+        // integration is loaded.
         try {
             if (!PlayerLocatorHook.isSupportedServer()) {
                 logger.warning("Player locator filtering is off: it needs Minecraft 1.21.6+ and a PacketEvents "

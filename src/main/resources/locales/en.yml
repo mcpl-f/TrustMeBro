@@ -69,6 +69,12 @@ telegram:
       empty: "- (none)"
       failed: "Failed to load trust stats."
 
+# TODO rethink structure (but dont do think in scope of this task)
+discord:
+  command:
+    myprofile:
+      not-linked: "Discord account is not linked to Minecraft. Link it with /discord link in game or pass a nickname: /rep Steve"
+
 minecraft:
   warning:
     header: "Player {interactor} interacted with blocks associated with you"

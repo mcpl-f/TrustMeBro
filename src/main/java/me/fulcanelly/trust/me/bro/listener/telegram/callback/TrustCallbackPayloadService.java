@@ -6,14 +6,15 @@ import lombok.Value;
 
 /**
  * Encodes the callback action plus one argument: the suspicious interactor for
- * trust/report buttons, or the Telegram user allowed to press, the list page and the
+ * trust/report buttons, or the user allowed to press, the list page and the
  * shown player for /rep buttons, plus the listed player when a button of the list opens one.
  *
  * The owner is intentionally not part of callback data: Telegram user id from the
  * callback is resolved through tg-bridge registration, so a button click can only
  * act for the linked Minecraft account of the person who clicked it.
- * The Telegram user id in profile buttons is not an identity, it only says who may
- * press them (the author of the /rep command); everyone else is turned away.
+ * The user id in profile buttons (a Telegram or a Discord one, /rep exists in both)
+ * is not an identity, it only says who may press them (the author of the /rep
+ * command); everyone else is turned away.
  * Profile buttons only read, so they can carry the shown player: /rep may show
  * someone else's profile, which is not derivable from the clicker.
  *
@@ -21,7 +22,7 @@ import lombok.Value;
  * - tmb:t:Steve -> trust Steve for the linked owner
  * - tmb:r:Steve -> report Steve for the linked owner
  * - tmb:t:Alex_123 -> trust Alex_123 for the linked owner
- * - tmb:pr:123456789:0:Steve -> Steve's profile "reputation" section, first page, only for Telegram user 123456789
+ * - tmb:pr:123456789:0:Steve -> Steve's profile "reputation" section, first page, only for user 123456789
  * - tmb:prt:123456789:2:Steve -> Steve's profile "trusters" section, third page (pages count from 0)
  * - tmb:prt:123456789:2:Steve:Alex -> Alex opened from that page of Steve's "trusters" list
  * - tmb:n:- -> button that does nothing (page number, player rows for now)
@@ -40,7 +41,7 @@ public final class TrustCallbackPayloadService {
     public static final String ACTION_NOOP = "n";
 
     /**
-     * Every /rep section code (see ProfileCallbackHandler.Section) starts with this,
+     * Every /rep section code (see ProfileScreens.Section) starts with this,
      * so the section list can grow without being repeated here.
      */
     private static final String PROFILE_ACTION_PREFIX = "p";
@@ -71,14 +72,14 @@ public final class TrustCallbackPayloadService {
         return PREFIX + action + ":" + interactorPlayer;
     }
 
-    public String encodeProfile(String sectionCode, long allowedTelegramUserId, int page, String profilePlayer) {
-        return PREFIX + sectionCode + ":" + allowedTelegramUserId + ":" + page + ":" + profilePlayer;
+    public String encodeProfile(String sectionCode, long allowedUserId, int page, String profilePlayer) {
+        return PREFIX + sectionCode + ":" + allowedUserId + ":" + page + ":" + profilePlayer;
     }
 
     /** Opens {@code listedPlayer} from the given page of the section's list of {@code profilePlayer}. */
     public String encodeProfile(
-            String sectionCode, long allowedTelegramUserId, int page, String profilePlayer, String listedPlayer) {
-        return encodeProfile(sectionCode, allowedTelegramUserId, page, profilePlayer) + ":" + listedPlayer;
+            String sectionCode, long allowedUserId, int page, String profilePlayer, String listedPlayer) {
+        return encodeProfile(sectionCode, allowedUserId, page, profilePlayer) + ":" + listedPlayer;
     }
 
     public String encodeNoop() {
@@ -117,13 +118,13 @@ public final class TrustCallbackPayloadService {
         }
 
         try {
-            long allowedTelegramUserId = Long.parseLong(profileArgs[0]);
+            long allowedUserId = Long.parseLong(profileArgs[0]);
             int page = Integer.parseInt(profileArgs[1]);
             if (page < 0) {
                 return Optional.empty();
             }
             return Optional.of(new Payload(
-                    action, Optional.empty(), Optional.of(allowedTelegramUserId), Optional.of(page),
+                    action, Optional.empty(), Optional.of(allowedUserId), Optional.of(page),
                     Optional.of(profileArgs[2]), listedPlayer));
         } catch (NumberFormatException e) {
             return Optional.empty();
@@ -138,8 +139,8 @@ public final class TrustCallbackPayloadService {
         /** Present for trust/report actions. */
         Optional<String> interactorPlayer;
 
-        /** Present for profile actions: the only Telegram user who may press the button. */
-        Optional<Long> allowedTelegramUserId;
+        /** Present for profile actions: the only user (of the platform) who may press the button. */
+        Optional<Long> allowedUserId;
 
         /** Present for profile actions: zero-based page of the section's player list. */
         Optional<Integer> page;
