@@ -2,12 +2,18 @@ package me.fulcanelly.trust.me.bro.database;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import org.jdbi.v3.core.HandleCallback;
 import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.core.JdbiException;
+import org.jdbi.v3.core.statement.SqlLogger;
+import org.jdbi.v3.core.statement.StatementContext;
 
 public final class SqliteJdbi {
+
+    private static final Logger LOGGER = Logger.getLogger("TrustMeBro");
 
     private final Connection connection;
     private final Jdbi jdbi;
@@ -15,6 +21,12 @@ public final class SqliteJdbi {
     public SqliteJdbi(Connection connection) {
         this.connection = connection;
         this.jdbi = Jdbi.create(connection);
+        this.jdbi.setSqlLogger(new SqlLogger() {
+            @Override
+            public void logException(StatementContext statement, SQLException exception) {
+                LOGGER.log(Level.SEVERE, "SQL execution failed:\n" + statement.getRawSql(), exception);
+            }
+        });
     }
 
     /**
