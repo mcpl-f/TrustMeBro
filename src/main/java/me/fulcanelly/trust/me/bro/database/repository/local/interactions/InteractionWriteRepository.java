@@ -78,13 +78,18 @@ public final class InteractionWriteRepository {
     }
 
     public boolean exists(String interactorPlayer, String ownerPlayer) throws SQLException {
-        return database.withHandle(handle -> handle.createQuery(
-                "SELECT 1 FROM interaction_counts WHERE interactor_player = :interactor AND owner = :owner")
+        return database.withHandle(handle -> handle.createQuery("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM interaction_counts
+                    WHERE interactor_player = :interactor
+                      AND owner = :owner
+                )
+                """)
                 .bind("interactor", interactorPlayer)
                 .bind("owner", ownerPlayer)
                 .mapTo(Integer.class)
-                .findOne()
-                .isPresent());
+                .one() != 0);
     }
 
     /*
