@@ -14,7 +14,8 @@ public final class SqlResources {
             if (resource == null) {
                 throw new IllegalStateException("Missing SQL resource: " + path);
             }
-            return new String(resource.readAllBytes(), StandardCharsets.UTF_8);
+            return "-- SQL resource: /sql/" + path + ".sql\n"
+                    + new String(resource.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException exception) {
             throw new UncheckedIOException("Failed to read SQL resource: " + path, exception);
         }

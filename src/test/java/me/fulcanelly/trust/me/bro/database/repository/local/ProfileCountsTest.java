@@ -1,6 +1,7 @@
 package me.fulcanelly.trust.me.bro.database.repository.local;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -78,6 +79,7 @@ public class ProfileCountsTest {
         assertEquals(1, trust.countTrusters("Alice"));
         assertEquals(2, reports.countReporters("Alice"));
         assertEquals(2, interactionStats.countUndecidedInteractors("Alice"));
+        assertTrue(interactionWrites.exists("Bob", "Alice"));
 
         assertEquals(0, interactionStats.countUndecidedInteractors("Bob"));
     }
