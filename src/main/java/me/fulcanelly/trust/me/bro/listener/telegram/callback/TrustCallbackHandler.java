@@ -1,6 +1,7 @@
 package me.fulcanelly.trust.me.bro.listener.telegram.callback;
 
 import java.util.Optional;
+import java.util.logging.Level;
 
 import com.google.common.eventbus.Subscribe;
 
@@ -40,7 +41,7 @@ public final class TrustCallbackHandler {
                 event.answer(context.getMessages().format("callback.unknown-action"));
             }
         } catch (Exception e) {
-            context.getLogger().warning("TrustMeBro callback failed: " + e.getMessage());
+            context.getLogger().log(Level.SEVERE, "TrustMeBro callback failed", e);
             event.answer(messages.format("callback.db-error"));
         }
     }
