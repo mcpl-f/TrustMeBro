@@ -1,14 +1,20 @@
 package me.fulcanelly.trust.me.bro.listener.minecraft.blocks;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import lombok.RequiredArgsConstructor;
 
+import org.bukkit.Location;
 import org.bukkit.block.BlockState;
+import org.bukkit.block.DoubleChest;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 
 import me.fulcanelly.trust.me.bro.bootstrap.AppContext;
 
@@ -35,19 +41,35 @@ public final class ContainerInteractionSuspicionListener implements Listener {
         if (event.getCurrentItem() == null && event.getCursor() == null) {
             return;
         }
-        if (!(top.getHolder() instanceof BlockState)) {
+        List<Location> locations = containerLocations(top.getHolder());
+        if (locations.isEmpty()) {
             return;
         }
 
         Player player = (Player) event.getWhoClicked();
-        BlockState holder = (BlockState) top.getHolder();
-        var location = holder.getLocation();
         var plugin = context.getPlugin();
 
         Runnable task = () -> context.getServices().getSuspicionDetection()
-                .recordContainerAction(player, location);
+                .recordContainerAction(player, locations);
         plugin.getServer()
                 .getScheduler()
                 .runTaskAsynchronously(plugin, task);
+    }
+
+    private List<Location> containerLocations(InventoryHolder holder) {
+        if (holder instanceof BlockState blockState) {
+            return List.of(blockState.getLocation());
+        }
+        if (holder instanceof DoubleChest doubleChest) {
+            List<Location> locations = new ArrayList<>(2);
+            if (doubleChest.getLeftSide() instanceof BlockState left) {
+                locations.add(left.getLocation());
+            }
+            if (doubleChest.getRightSide() instanceof BlockState right) {
+                locations.add(right.getLocation());
+            }
+            return locations;
+        }
+        return List.of();
     }
 }

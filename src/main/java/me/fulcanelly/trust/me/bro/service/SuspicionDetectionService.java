@@ -1,6 +1,8 @@
 package me.fulcanelly.trust.me.bro.service;
 
 import java.sql.SQLException;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 import org.bukkit.Location;
@@ -43,12 +45,19 @@ public final class SuspicionDetectionService {
         }
     }
 
-    public void recordContainerAction(Player interactor, Location location) {
+    public void recordContainerAction(Player interactor, List<Location> locations) {
+        if (locations.isEmpty()) {
+            return;
+        }
         try {
+            Set<String> owners = new LinkedHashSet<>();
+            for (Location location : locations) {
+                owners.addAll(context.getCoreProtect().findContainerOwners(location));
+            }
             record(
                     interactor.getName(),
-                    context.getCoreProtect().findContainerOwners(location),
-                    location,
+                    owners,
+                    locations.get(0),
                     SuspiciousActionType.INTERACT_CONTAINER,
                     // no material: the container count on the row is enough, see
                     // InteractionMaterialCountsRepository
@@ -65,6 +74,17 @@ public final class SuspicionDetectionService {
             SuspiciousActionType actionType,
             Material material //
     ) throws SQLException {
+        boolean hasOtherOwner = false;
+        for (String owner : owners) {
+            if (!owner.equals(interactorPlayer)) {
+                hasOtherOwner = true;
+                break;
+            }
+        }
+        if (!hasOtherOwner) {
+            return;
+        }
+
         var plugin = context.getPlugin();
         var coreProtect = context.getCoreProtect();
         var interactionCounts = context.getRepositories().getInteractionWrites();
@@ -74,8 +94,9 @@ public final class SuspicionDetectionService {
         boolean splitByRegions = plugin.getConfig().getBoolean("detection.split-by-regions.enabled", false);
         int mergeDistance = Math.max(0, plugin.getConfig().getInt("detection.split-by-regions.merge-distance", 500));
 
-        Integer wid = splitByRegions
-                ? coreProtect.findWorldId(location.getWorld().getName())
+        var world = location.getWorld();
+        Integer wid = splitByRegions && world != null
+                ? coreProtect.findWorldId(world.getName())
                 : null;
 
         for (String owner : owners) {

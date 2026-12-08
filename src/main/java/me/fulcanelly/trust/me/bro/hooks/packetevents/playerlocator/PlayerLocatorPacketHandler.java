@@ -94,9 +94,37 @@ public final class PlayerLocatorPacketHandler {
     public void forget(UUID playerId) {
         receiverWaypoints.remove(playerId);
         receiverWaypoints.values().forEach(state -> {
-            state.lastSeen.remove(playerId);
-            state.shown.remove(playerId);
+            synchronized (state) {
+                state.lastSeen.remove(playerId);
+                state.shown.remove(playerId);
+            }
         });
+    }
+
+    /** Re-send TRACK for dots hidden from online viewers before the plugin disables. */
+    public void restoreHiddenWaypoints() {
+        for (Map.Entry<UUID, ReceiverWaypoints> entry : receiverWaypoints.entrySet()) {
+            Player receiver = Bukkit.getPlayer(entry.getKey());
+            if (receiver == null) {
+                continue;
+            }
+
+            ReceiverWaypoints state = entry.getValue();
+            synchronized (state) {
+                for (Map.Entry<UUID, TrackedWaypoint> waypoint : state.lastSeen.entrySet()) {
+                    UUID targetId = waypoint.getKey();
+                    if (state.shown.contains(targetId)
+                            || !trustCache.isOnline(targetId)
+                            || Bukkit.getPlayer(targetId) == null) {
+                        continue;
+                    }
+                    PacketEvents.getAPI().getPlayerManager().sendPacketSilently(
+                            receiver,
+                            new WrapperPlayServerWaypoint(Operation.TRACK, waypoint.getValue()));
+                    state.shown.add(targetId);
+                }
+            }
+        }
     }
 
     /** Clear all packet and trust state during plugin shutdown. */
@@ -129,25 +157,32 @@ public final class PlayerLocatorPacketHandler {
         }
 
         ReceiverWaypoints state = stateFor(receiverId);
-        if (wrapper.getOperation() == Operation.UNTRACK) {
-            state.lastSeen.remove(targetId);
-            state.shown.remove(targetId);
-            return;
-        }
+        synchronized (state) {
+            if (wrapper.getOperation() == Operation.UNTRACK) {
+                state.lastSeen.remove(targetId);
+                state.shown.remove(targetId);
+                return;
+            }
 
-        // Retain the original packet so a later trust grant can restore the waypoint.
-        state.lastSeen.put(targetId, wrapper.getWaypoint());
-        // A UUID missing from the snapshot passes through but is still remembered:
-        // it is either a non-player
-        // waypoint or a joining player, whose dot has to be taken back once they are known.
-        if (trustCache.isOnline(targetId) && !trustCache.canSee(receiverId, targetId)) {
-            state.shown.remove(targetId);
-            wrapper.setOperation(Operation.UNTRACK);
-            event.markForReEncode(true);
-            return;
-        }
+            // Retain the original packet so a later trust grant can restore the waypoint.
+            state.lastSeen.put(targetId, wrapper.getWaypoint());
+            // A UUID missing from the snapshot passes through but is still remembered:
+            // it is either a non-player
+            // waypoint or a joining player, whose dot has to be taken back once they are known.
+            if (trustCache.isOnline(targetId) && !trustCache.canSee(receiverId, targetId)) {
+                state.shown.remove(targetId);
+                wrapper.setOperation(Operation.UNTRACK);
+                event.markForReEncode(true);
+                return;
+            }
 
-        state.shown.add(targetId);
+            if (wrapper.getOperation() != Operation.TRACK && !state.shown.contains(targetId)) {
+                wrapper.setOperation(Operation.TRACK);
+                event.markForReEncode(true);
+            }
+
+            state.shown.add(targetId);
+        }
     }
 
     /**
@@ -164,30 +199,32 @@ public final class PlayerLocatorPacketHandler {
             }
 
             ReceiverWaypoints state = entry.getValue();
-            for (Map.Entry<UUID, TrackedWaypoint> waypoint : state.lastSeen.entrySet()) {
-                UUID targetId = waypoint.getKey();
-                if (!trustCache.isOnline(targetId)) {
-                    state.lastSeen.remove(targetId);
-                    state.shown.remove(targetId);
-                    continue;
-                }
+            synchronized (state) {
+                for (Map.Entry<UUID, TrackedWaypoint> waypoint : state.lastSeen.entrySet()) {
+                    UUID targetId = waypoint.getKey();
+                    if (!trustCache.isOnline(targetId)) {
+                        state.lastSeen.remove(targetId);
+                        state.shown.remove(targetId);
+                        continue;
+                    }
 
-                boolean shouldShow = trustCache.canSee(receiverId, targetId);
-                boolean isShown = state.shown.contains(targetId);
-                if (shouldShow == isShown) {
-                    continue;
-                }
+                    boolean shouldShow = trustCache.canSee(receiverId, targetId);
+                    boolean isShown = state.shown.contains(targetId);
+                    if (shouldShow == isShown) {
+                        continue;
+                    }
 
-                Operation operation = shouldShow ? Operation.TRACK : Operation.UNTRACK;
-                // Silently: a normal send re-enters onPacketSend, where our own UNTRACK would erase lastSeen.
-                PacketEvents.getAPI().getPlayerManager().sendPacketSilently(
-                        receiver,
-                        new WrapperPlayServerWaypoint(operation, waypoint.getValue()));
+                    Operation operation = shouldShow ? Operation.TRACK : Operation.UNTRACK;
+                    // Silently: a normal send re-enters onPacketSend, where our own UNTRACK would erase lastSeen.
+                    PacketEvents.getAPI().getPlayerManager().sendPacketSilently(
+                            receiver,
+                            new WrapperPlayServerWaypoint(operation, waypoint.getValue()));
 
-                if (shouldShow) {
-                    state.shown.add(targetId);
-                } else {
-                    state.shown.remove(targetId);
+                    if (shouldShow) {
+                        state.shown.add(targetId);
+                    } else {
+                        state.shown.remove(targetId);
+                    }
                 }
             }
         }
