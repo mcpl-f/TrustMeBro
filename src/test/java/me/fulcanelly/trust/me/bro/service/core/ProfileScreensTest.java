@@ -1,6 +1,7 @@
-package me.fulcanelly.trust.me.bro.listener.telegram.callback;
+package me.fulcanelly.trust.me.bro.service.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.lang.reflect.Proxy;
@@ -23,17 +24,21 @@ import me.fulcanelly.trust.me.bro.bootstrap.bundles.LocalRepositories;
 import me.fulcanelly.trust.me.bro.database.MigrationRunner;
 import me.fulcanelly.trust.me.bro.database.repository.model.Platform;
 import me.fulcanelly.trust.me.bro.database.repository.model.SuspiciousActionType;
-import me.fulcanelly.trust.me.bro.listener.telegram.callback.ProfileCallbackHandler.Section;
+import me.fulcanelly.trust.me.bro.listener.discord.DiscordProfileListener;
+import me.fulcanelly.trust.me.bro.listener.telegram.callback.ProfileCallbackHandler;
+import me.fulcanelly.trust.me.bro.listener.telegram.callback.TrustCallbackPayloadService;
+import me.fulcanelly.trust.me.bro.service.core.ProfileScreens.Section;
 import me.fulcanelly.trust.me.bro.service.text.ProfileMessageBuilder;
 import me.fulcanelly.trust.me.bro.service.util.LocalizationService;
 
 /**
- * The /rep keyboard. Only the messages that carry a placeholder are defined (see
- * MESSAGES); every other button text is its own message key.
+ * The /rep screens as Telegram pages them, keyboards read back from its JSON. Only the
+ * messages that carry a placeholder are defined (see MESSAGES); every other button text
+ * is its own message key.
  */
-public class ProfileCallbackHandlerTest {
+public class ProfileScreensTest {
 
-    private static final long TELEGRAM_USER = 123L;
+    private static final long USER = 123L;
 
     private static final String MESSAGES = """
             telegram:
@@ -53,7 +58,9 @@ public class ProfileCallbackHandlerTest {
 
     private Connection connection;
     private LocalRepositories repositories;
-    private ProfileCallbackHandler handler;
+    private LocalizationService messages;
+    private ProfileMessageBuilder builder;
+    private ProfileScreens screens;
 
     @BeforeEach
     void openFreshDatabase() throws Exception {
@@ -73,10 +80,9 @@ public class ProfileCallbackHandlerTest {
                     }
                     return null;
                 });
-        LocalizationService messages = new LocalizationService(plugin);
-        // null bot: only onProfileAction edits messages, these tests build the screens
-        handler = new ProfileCallbackHandler(
-                messages, payloads, repositories, new ProfileMessageBuilder(messages), null);
+        messages = new LocalizationService(plugin);
+        builder = new ProfileMessageBuilder(messages);
+        screens = screens(ProfileCallbackHandler.PAGE_SIZE, ProfileCallbackHandler.CALLBACK_DATA_LIMIT_BYTES);
     }
 
     @AfterEach
@@ -124,8 +130,8 @@ public class ProfileCallbackHandlerTest {
         repositories.getTrust().trust("Pb", "Alice", Platform.MINECRAFT, null);
         repositories.getReports().report("Pc", Platform.MINECRAFT, null, "Alice", "Pc");
 
-        assertEquals("Alice: 2 trust, 1 reports", handler.buildText("Alice", Section.MAIN));
-        assertEquals("Alice: 2 trust, 1 reports\n\nR / T:", handler.buildText("Alice", Section.TRUSTERS));
+        assertEquals("Alice: 2 trust, 1 reports", screens.buildText("Alice", Section.MAIN));
+        assertEquals("Alice: 2 trust, 1 reports\n\nR / T:", screens.buildText("Alice", Section.TRUSTERS));
     }
 
     /*
@@ -136,7 +142,7 @@ public class ProfileCallbackHandlerTest {
      */
     @Test
     void underscoreInPlayerNameIsEscapedInTextOnly() throws Exception {
-        assertEquals("v\\_mute: 0 trust, 0 reports", handler.buildText("v_mute", Section.MAIN));
+        assertEquals("v\\_mute: 0 trust, 0 reports", screens.buildText("v_mute", Section.MAIN));
         assertEquals(List.of(
                 "R>tmb:pr:123:0:v_mute",
                 "telegram.command.myprofile.title.ratings>tmb:pm:123:0:v_mute"),
@@ -244,9 +250,9 @@ public class ProfileCallbackHandlerTest {
 
         assertEquals("@P_a>tmb:prt:123:0:Alice:P_a", keyboard("Alice", Section.TRUSTERS, 0).get(0));
         assertEquals("Alice | R / T / @P\\_a: | 2 to Alice, 1 to P\\_a",
-                handler.buildPlayerText("Alice", Section.TRUSTERS, "P_a"));
+                screens.buildPlayerText("Alice", Section.TRUSTERS, "P_a"));
         assertEquals(List.of("telegram.button.back>tmb:prt:123:1:Alice"),
-                lines(handler.buildPlayerKeyboard("Alice", Section.TRUSTERS, 1, TELEGRAM_USER)));
+                lines(builder.keyboard(screens.buildPlayerKeyboard("Alice", Section.TRUSTERS, 1, USER))));
     }
 
     /*
@@ -275,9 +281,35 @@ public class ProfileCallbackHandlerTest {
                 keyboard(longProfile, Section.TRUSTERS, 0));
     }
 
+    /*
+     * Discord refuses a message with more than 5 button rows, so it shows fewer players a
+     * page. Its two tallest screens just fit:
+     *
+     *   RATINGS             4 sections + back                    = 5 rows
+     *   a page of TRUSTERS  3 players + [<] 2 / 3 [>] + back     = 5 rows
+     */
+    @Test
+    void everyScreenFitsDiscordsFiveRows() throws Exception {
+        for (int i = 1; i <= 7; i++) {
+            repositories.getTrust().trust("P" + i, "Alice", Platform.MINECRAFT, null);
+        }
+        ProfileScreens discord = screens(
+                DiscordProfileListener.PAGE_SIZE, DiscordProfileListener.CALLBACK_DATA_LIMIT);
+
+        for (Section section : Section.values()) {
+            // page 1 of the trusters has both arrows
+            assertTrue(discord.buildKeyboard("Alice", section, 1, USER).size() <= 5, section.name());
+        }
+    }
+
+    private ProfileScreens screens(int pageSize, int callbackDataLimit) {
+        // null server: only isUnknownPlayer asks it, these tests build the screens
+        return new ProfileScreens(null, messages, payloads, repositories, builder, pageSize, callbackDataLimit);
+    }
+
     /** One line per keyboard row, buttons of a row joined by " | ". */
     private List<String> keyboard(String player, Section section, int page) throws Exception {
-        return lines(handler.buildKeyboard(player, section, page, TELEGRAM_USER));
+        return lines(builder.keyboard(screens.buildKeyboard(player, section, page, USER)));
     }
 
     private List<String> lines(String json) throws Exception {

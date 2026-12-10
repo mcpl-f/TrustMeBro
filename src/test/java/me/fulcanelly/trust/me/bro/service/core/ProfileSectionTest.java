@@ -1,4 +1,4 @@
-package me.fulcanelly.trust.me.bro.listener.telegram.callback;
+package me.fulcanelly.trust.me.bro.service.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -8,7 +8,8 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
-import me.fulcanelly.trust.me.bro.listener.telegram.callback.ProfileCallbackHandler.Section;
+import me.fulcanelly.trust.me.bro.listener.telegram.callback.TrustCallbackPayloadService;
+import me.fulcanelly.trust.me.bro.service.core.ProfileScreens.Section;
 
 /**
  * Wiring of the /rep buttons: a pressed button is found by its callback code.

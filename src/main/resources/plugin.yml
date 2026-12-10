@@ -11,6 +11,7 @@ depend:
 
 softdepend:
   - packetevents
+  - DiscordSRV
 
 commands:
   new_trust_region:
